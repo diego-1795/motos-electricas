@@ -1,6 +1,6 @@
 // src/islands/admin/TextsDialog.tsx
-import { Fragment } from 'preact';
-import { useId, useState } from 'preact/hooks';
+import { Fragment, type ComponentChildren } from 'preact';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { Product } from '../../domain/types';
 import { DESCRIPTION_MAX, descriptionLength } from '../../domain/blogRules';
 import { SEO_TITLE_IDEAL, TEXT_LIMITS, textsErrors, textsFromForm, textsToForm, type TextsForm } from '../../domain/textsEdit';
@@ -32,13 +32,31 @@ function move<T>(list: T[], i: number, d: -1 | 1): T[] {
   return out;
 }
 
-/** Opciones de un campo: obligatorio, ayuda bajo el campo e id de un contador que lo describe */
-type FieldOpts = { required?: boolean; hint?: string; describedBy?: string };
+/** Contador bajo un campo: orienta, no bloquea (como el del blog, ADR-037) */
+type Counter = { status: string; testId: string; children: ComponentChildren };
+/** Opciones de un campo: obligatorio, ayuda y contador (ambos fuera del <label>, enlazados con aria-describedby) */
+type FieldOpts = { required?: boolean; hint?: string; counter?: Counter };
+
+/** Listas de bloques editables y el primer campo de cada bloque (al que va el foco) */
+type ListKey = 'technology' | 'faqs';
+const FIRST_FIELD: Record<ListKey, string> = { technology: 'title', faqs: 'question' };
 
 function TextsEditor({ product, onClose }: { product: Product; onClose: () => void }) {
   const [form, setForm] = useState<TextsForm>(() => textsToForm(product));
-  const { save, setErrors, errorBox, actions } = useSave('products', product.slug, onClose, 'Sin cambios: los textos ya eran esos');
+  const { save, setErrors, errorBox, actions, saving } = useSave('products', product.slug, onClose, 'Sin cambios: los textos ya eran esos');
   const uid = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  // Foco tras subir, bajar, quitar o añadir un bloque: los bloques se pintan por posición, así que el botón pulsado
+  // se queda en la posición antigua; se enfoca el control que corresponde una vez pintado el cambio.
+  const pendingFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const selector = pendingFocus.current;
+    if (!selector) return;
+    pendingFocus.current = null;
+    const raf = requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>(selector)?.focus());
+    return () => cancelAnimationFrame(raf);
+  });
+
   const set = <K extends keyof TextsForm>(k: K, v: TextsForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const names = Object.fromEntries(product.variants.map((v) => [v.id, v.name]));
   const seoTitleLength = form.seo.title.trim().length;
@@ -54,40 +72,92 @@ function TextsEditor({ product, onClose }: { product: Product; onClose: () => vo
     void save({ texts });
   };
 
-  const describedBy = (key: string, o: FieldOpts) => [o.hint ? `${idOf(key)}-h` : '', o.describedBy ?? ''].filter(Boolean).join(' ') || undefined;
-  const labelOf = (label: string, required?: boolean) => (
-    <span class="label">
-      {label}
-      {required && <span aria-hidden="true"> *</span>}
-    </span>
-  );
-  const hintOf = (key: string, hint?: string) =>
-    hint && (
-      <span class="hint" id={`${idOf(key)}-h`}>
-        {hint}
-      </span>
-    );
+  /* ---------- Bloques: mover, quitar y añadir con el foco en su sitio ---------- */
 
-  const line = (label: string, key: string, value: string, onInput: (v: string) => void, max: number, o: FieldOpts = {}) => (
-    <label class="field adm-form__full" key={key}>
-      {labelOf(label, o.required)}
-      <input class="input" value={value} maxLength={max} required={o.required} aria-describedby={describedBy(key, o)} onInput={(e) => onInput((e.target as HTMLInputElement).value)} data-text={key} />
-      {hintOf(key, o.hint)}
-    </label>
+  const actionSel = (k: ListKey, i: number, a: 'up' | 'down') => `[data-block-action="${k}.${i}.${a}"]`;
+  const firstSel = (k: ListKey, i: number) => `[data-text="${k}.${i}.${FIRST_FIELD[k]}"]`;
+  const addSel = (k: ListKey) => `[data-block-add="${k}"]`;
+  const update = (k: ListKey, fn: <T>(list: T[]) => T[], focus: string) => {
+    pendingFocus.current = focus;
+    setForm((f) => (k === 'technology' ? { ...f, technology: fn(f.technology) } : { ...f, faqs: fn(f.faqs) }));
+  };
+  const moveBlock = (k: ListKey, i: number, d: -1 | 1) => {
+    const len = form[k].length;
+    const j = i + d;
+    if (j < 0 || j >= len) return;
+    // El mismo botón en la nueva posición; si allí queda deshabilitado (primero o último), la otra flecha
+    const atEdge = d === -1 ? j === 0 : j === len - 1;
+    const same = d === -1 ? 'up' : 'down';
+    const other = d === -1 ? 'down' : 'up';
+    update(k, (list) => move(list, i, d), actionSel(k, j, atEdge ? other : same));
+  };
+  const removeBlock = (k: ListKey, i: number) => {
+    const len = form[k].length;
+    // El bloque que ocupa ahora esa posición o, si no queda ninguno ahí, el botón de añadir
+    update(k, (list) => list.filter((_, j) => j !== i), i < len - 1 ? firstSel(k, i) : addSel(k));
+  };
+  const addBlock = (k: ListKey) => {
+    const len = form[k].length;
+    pendingFocus.current = firstSel(k, len);
+    setForm((f) => (k === 'technology' ? { ...f, technology: [...f.technology, { title: '', text: '' }] } : { ...f, faqs: [...f.faqs, { question: '', answer: '' }] }));
+  };
+
+  /* ---------- Campos ---------- */
+
+  const describedBy = (key: string, o: FieldOpts) => [o.hint ? `${idOf(key)}-h` : '', o.counter ? `${idOf(key)}-c` : ''].filter(Boolean).join(' ') || undefined;
+  const field = (label: string, key: string, control: ComponentChildren, o: FieldOpts) => (
+    <div class="adm-text-field adm-form__full" key={key}>
+      <label class="field">
+        <span class="label">
+          {label}
+          {o.required && <span aria-hidden="true"> *</span>}
+        </span>
+        {control}
+      </label>
+      {o.hint && (
+        <span class="hint" id={`${idOf(key)}-h`}>
+          {o.hint}
+        </span>
+      )}
+      {o.counter && (
+        <span id={`${idOf(key)}-c`} class={`hint adm-count adm-count--${o.counter.status}`} data-text-count={o.counter.testId}>
+          {o.counter.children}
+        </span>
+      )}
+    </div>
   );
-  const area = (label: string, key: string, value: string, onInput: (v: string) => void, max: number, o: FieldOpts = {}) => (
-    <label class="field adm-form__full" key={key}>
-      {labelOf(label, o.required)}
-      <textarea class="textarea" value={value} maxLength={max} required={o.required} aria-describedby={describedBy(key, o)} onInput={(e) => onInput((e.target as HTMLTextAreaElement).value)} data-text={key} />
-      {hintOf(key, o.hint)}
-    </label>
+  const line = (label: string, key: string, value: string, onInput: (v: string) => void, max: number, o: FieldOpts = {}) =>
+    field(label, key, <input class="input" value={value} maxLength={max} required={o.required} aria-describedby={describedBy(key, o)} onInput={(e) => onInput((e.target as HTMLInputElement).value)} data-text={key} />, o);
+  const area = (label: string, key: string, value: string, onInput: (v: string) => void, max: number, o: FieldOpts = {}) =>
+    field(label, key, <textarea class="textarea" value={value} maxLength={max} required={o.required} aria-describedby={describedBy(key, o)} onInput={(e) => onInput((e.target as HTMLTextAreaElement).value)} data-text={key} />, o);
+
+  /** Subir, bajar y quitar un bloque; `noun` es como se nombra en los botones ("bloque 2", "pregunta 2") */
+  const blockActions = (k: ListKey, i: number, noun: string) => (
+    <div class="adm-blocks__actions">
+      <button type="button" class="btn btn--ghost btn--sm" onClick={() => moveBlock(k, i, -1)} disabled={saving || i === 0} aria-label={`Subir ${noun}`} data-block-action={`${k}.${i}.up`}>
+        ↑
+      </button>
+      <button type="button" class="btn btn--ghost btn--sm" onClick={() => moveBlock(k, i, 1)} disabled={saving || i === form[k].length - 1} aria-label={`Bajar ${noun}`} data-block-action={`${k}.${i}.down`}>
+        ↓
+      </button>
+      <button type="button" class="btn btn--ghost btn--sm adm-btn-danger" onClick={() => removeBlock(k, i)} disabled={saving} aria-label={`Quitar ${noun}`} data-block-action={`${k}.${i}.remove`}>
+        Quitar
+      </button>
+    </div>
+  );
+  const addButton = (k: ListKey, label: string, max: number) => (
+    <div>
+      <button type="button" class="btn btn--secondary btn--sm" onClick={() => addBlock(k)} disabled={saving || form[k].length >= max} data-block-add={k}>
+        {label}
+      </button>
+    </div>
   );
 
   return (
     <Modal title={`Textos: ${product.name}`} onClose={onClose} wide>
-      <form class="adm-form" onSubmit={submit} noValidate data-admin-texts>
+      <form class="adm-form" onSubmit={submit} noValidate data-admin-texts ref={formRef}>
         <p class="hint">
-          Lo que se lee en la página de la moto y en Google. Si cambias un precio o una especificación, el panel te propondrá actualizar aquí lo que diga el valor antiguo. Los campos con * son obligatorios.
+          Lo que se lee en la página de la moto y en Google. Si cambias un precio o una especificación, el panel te propondrá corregir los textos que digan el valor antiguo. Los campos con * son obligatorios.
         </p>
         <fieldset class="adm-fieldset">
           <legend class="label">Presentación</legend>
@@ -107,27 +177,14 @@ function TextsEditor({ product, onClose }: { product: Product; onClose: () => vo
           <ol class="adm-blocks" role="list">
             {form.technology.map((t, i) => (
               <li key={i} class="adm-blocks__item" data-text-block={`technology.${i}`}>
-                {line(`Bloque ${i + 1}: título`, `technology.${i}.title`, t.title, (v) => set('technology', form.technology.map((x, j) => (j === i ? { ...x, title: v } : x))), TEXT_LIMITS.techTitle)}
-                {area(`Bloque ${i + 1}: texto`, `technology.${i}.text`, t.text, (v) => set('technology', form.technology.map((x, j) => (j === i ? { ...x, text: v } : x))), TEXT_LIMITS.techText)}
-                <div class="adm-blocks__actions">
-                  <button type="button" class="btn btn--ghost btn--sm" onClick={() => set('technology', move(form.technology, i, -1))} disabled={i === 0} aria-label={`Subir bloque ${i + 1}`}>
-                    ↑
-                  </button>
-                  <button type="button" class="btn btn--ghost btn--sm" onClick={() => set('technology', move(form.technology, i, 1))} disabled={i === form.technology.length - 1} aria-label={`Bajar bloque ${i + 1}`}>
-                    ↓
-                  </button>
-                  <button type="button" class="btn btn--ghost btn--sm adm-btn-danger" onClick={() => set('technology', form.technology.filter((_, j) => j !== i))} aria-label={`Quitar bloque ${i + 1}`}>
-                    Quitar
-                  </button>
-                </div>
+                {/* Mismas etiquetas que los errores de textsErrors ("Título del bloque 2: es obligatorio") */}
+                {line(`Título del bloque ${i + 1}`, `technology.${i}.title`, t.title, (v) => set('technology', form.technology.map((x, j) => (j === i ? { ...x, title: v } : x))), TEXT_LIMITS.techTitle)}
+                {area(`Texto del bloque ${i + 1}`, `technology.${i}.text`, t.text, (v) => set('technology', form.technology.map((x, j) => (j === i ? { ...x, text: v } : x))), TEXT_LIMITS.techText)}
+                {blockActions('technology', i, `bloque ${i + 1}`)}
               </li>
             ))}
           </ol>
-          <div>
-            <button type="button" class="btn btn--secondary btn--sm" onClick={() => set('technology', [...form.technology, { title: '', text: '' }])} disabled={form.technology.length >= TEXT_LIMITS.technology}>
-              Añadir bloque
-            </button>
-          </div>
+          {addButton('technology', 'Añadir bloque', TEXT_LIMITS.technology)}
         </fieldset>
 
         <fieldset class="adm-fieldset">
@@ -137,44 +194,44 @@ function TextsEditor({ product, onClose }: { product: Product; onClose: () => vo
               <li key={i} class="adm-blocks__item" data-text-block={`faqs.${i}`}>
                 {line(`Pregunta ${i + 1}`, `faqs.${i}.question`, f.question, (v) => set('faqs', form.faqs.map((x, j) => (j === i ? { ...x, question: v } : x))), TEXT_LIMITS.question)}
                 {area(`Respuesta ${i + 1}`, `faqs.${i}.answer`, f.answer, (v) => set('faqs', form.faqs.map((x, j) => (j === i ? { ...x, answer: v } : x))), TEXT_LIMITS.answer)}
-                <div class="adm-blocks__actions">
-                  <button type="button" class="btn btn--ghost btn--sm" onClick={() => set('faqs', move(form.faqs, i, -1))} disabled={i === 0} aria-label={`Subir pregunta ${i + 1}`}>
-                    ↑
-                  </button>
-                  <button type="button" class="btn btn--ghost btn--sm" onClick={() => set('faqs', move(form.faqs, i, 1))} disabled={i === form.faqs.length - 1} aria-label={`Bajar pregunta ${i + 1}`}>
-                    ↓
-                  </button>
-                  <button type="button" class="btn btn--ghost btn--sm adm-btn-danger" onClick={() => set('faqs', form.faqs.filter((_, j) => j !== i))} aria-label={`Quitar pregunta ${i + 1}`}>
-                    Quitar
-                  </button>
-                </div>
+                {blockActions('faqs', i, `pregunta ${i + 1}`)}
               </li>
             ))}
           </ol>
-          <div>
-            <button type="button" class="btn btn--secondary btn--sm" onClick={() => set('faqs', [...form.faqs, { question: '', answer: '' }])} disabled={form.faqs.length >= TEXT_LIMITS.faqs}>
-              Añadir pregunta
-            </button>
-          </div>
+          {addButton('faqs', 'Añadir pregunta', TEXT_LIMITS.faqs)}
         </fieldset>
 
         <fieldset class="adm-fieldset">
           <legend class="label">Google</legend>
-          {/* Contadores (como el del blog, ADR-037): orientan, no bloquean. No son aria-live para no anunciar cada tecla. */}
-          {line('Título para Google', 'seo.title', form.seo.title, (v) => set('seo', { ...form.seo, title: v }), TEXT_LIMITS.seoTitle, { describedBy: idOf('seo.title.count') })}
-          <span id={idOf('seo.title.count')} class={`hint adm-count adm-count--${seoTitleStatus}`} data-text-count="seo.title">
-            <strong>
-              {seoTitleLength}/{SEO_TITLE_IDEAL}
-            </strong>{' '}
-            caracteres{seoTitleLength > SEO_TITLE_IDEAL ? ' · Google puede cortar el final' : ''}
-          </span>
-          {area('Descripción para Google', 'seo.description', form.seo.description, (v) => set('seo', { ...form.seo, description: v }), TEXT_LIMITS.seoDescription, { describedBy: idOf('seo.description.count') })}
-          <span id={idOf('seo.description.count')} class={`hint adm-count adm-count--${seoDesc.status}`} data-text-count="seo.description">
-            <strong>
-              {seoDesc.length}/{DESCRIPTION_MAX}
-            </strong>{' '}
-            caracteres · {seoDesc.message}
-          </span>
+          {/* Los contadores no son aria-live para no anunciar cada tecla */}
+          {line('Título para Google', 'seo.title', form.seo.title, (v) => set('seo', { ...form.seo, title: v }), TEXT_LIMITS.seoTitle, {
+            counter: {
+              status: seoTitleStatus,
+              testId: 'seo.title',
+              children: (
+                <>
+                  <strong>
+                    {seoTitleLength}/{SEO_TITLE_IDEAL}
+                  </strong>{' '}
+                  caracteres{seoTitleLength > SEO_TITLE_IDEAL ? ' · Google puede cortar el final' : ''}
+                </>
+              ),
+            },
+          })}
+          {area('Descripción para Google', 'seo.description', form.seo.description, (v) => set('seo', { ...form.seo, description: v }), TEXT_LIMITS.seoDescription, {
+            counter: {
+              status: seoDesc.status,
+              testId: 'seo.description',
+              children: (
+                <>
+                  <strong>
+                    {seoDesc.length}/{DESCRIPTION_MAX}
+                  </strong>{' '}
+                  caracteres · {seoDesc.message}
+                </>
+              ),
+            },
+          })}
         </fieldset>
         {errorBox}
         {actions('Guardar textos')}

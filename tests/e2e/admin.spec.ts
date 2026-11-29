@@ -374,7 +374,7 @@ test.describe('Panel de administración', () => {
     await expect(page.getByRole('button', { name: /Editar ficha/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Borrar/ })).toHaveCount(0);
     // Ni siquiera en el DOM: sin botón "Nuevo", sin diálogos de administrador ni selector de modo local.
-    // La columna "Acciones" solo trae "Especificaciones" (ADR-032)
+    // La columna "Acciones" solo trae "Especificaciones" (ADR-032) y "Textos" (ADR-040)
     await expect(page.locator('[data-admin-new], [data-admin-editor], [data-admin-delete], [data-admin-duplicate], [data-admin-simulate]')).toHaveCount(0);
     await expect(page.locator('[data-admin-table="products"] thead th')).toHaveCount(7);
     await expect(page.locator('[data-admin-row="aguila-test"] .adm-td-actions').getByRole('button')).toHaveText(['Especificaciones', 'Textos']);
@@ -1351,6 +1351,63 @@ test.describe('Panel de administración', () => {
     expect(body.texts.highlights).toEqual(['Motor de 350 W', 'Garantía 6 meses']);
     expect(body.texts.seo.title).toBe('Águila Test | S/ 1,200');
     await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+  });
+
+  test('textos: los bloques de tecnología se reordenan y quitan con teclado y el foco sigue al bloque (ADR-040)', async ({ page }) => {
+    await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-texts-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    const field = (k: string) => dialog.locator(`[data-text="${k}"]`);
+    const action = (k: string) => dialog.locator(`[data-block-action="${k}"]`);
+    const add = dialog.locator('[data-block-add="technology"]');
+    // Añadir lleva el foco al título del bloque nuevo
+    await add.click();
+    await expect(field('technology.0.title')).toBeFocused();
+    await page.keyboard.type('Motor');
+    await field('technology.0.text').fill('Motor de 350 W.');
+    await add.click();
+    await expect(field('technology.1.title')).toBeFocused();
+    await page.keyboard.type('Batería');
+    await field('technology.1.text').fill('Litio extraíble.');
+    // Bajar el primero: queda último, su "Bajar" se deshabilita y el foco pasa a su "Subir"
+    await action('technology.0.down').focus();
+    await page.keyboard.press('Enter');
+    await expect(field('technology.0.title')).toHaveValue('Batería');
+    await expect(field('technology.1.title')).toHaveValue('Motor');
+    await expect(action('technology.1.up')).toBeFocused();
+    // Subirlo otra vez: vuelve a ser el primero y el foco pasa a su "Bajar"
+    await page.keyboard.press('Enter');
+    await expect(field('technology.0.title')).toHaveValue('Motor');
+    await expect(action('technology.0.down')).toBeFocused();
+    // Quitar el primero: el foco va al título del bloque que ocupa ahora su sitio
+    await action('technology.0.remove').focus();
+    await page.keyboard.press('Enter');
+    await expect(field('technology.0.title')).toHaveValue('Batería');
+    await expect(field('technology.0.title')).toBeFocused();
+    // Quitar el último: el foco va a "Añadir bloque", no se pierde en la página
+    await action('technology.0.remove').focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.locator('[data-text-block]')).toHaveCount(0);
+    await expect(add).toBeFocused();
+  });
+
+  test('textos de una promoción: el administrador los edita desde la pestaña Promociones (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'admin' });
+    await openAdmin(page);
+    await page.getByRole('tab', { name: /Promociones/ }).click();
+    await page.locator('[data-admin-texts-open="promo-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Textos: Promo Test');
+    await dialog.locator('[data-text="subtitle"]').fill('Oferta de temporada');
+    await dialog.getByRole('button', { name: 'Guardar textos' }).click();
+    await expect(dialog).toBeHidden();
+    const patch = calls.find((c) => c.method === 'PATCH')!;
+    expect(patch.path).toBe('/products/promo-test');
+    const body = patch.body as { sha: string; texts: ProductTexts };
+    expect(Object.keys(body).sort()).toEqual(['sha', 'texts']);
+    expect(body.sha).toBe('sha-promo-1');
+    expect(body.texts.subtitle).toBe('Oferta de temporada');
   });
 
   test('especificaciones de un repuesto: lista nombre/valor que se añade, ordena y quita (ADR-032)', async ({ page }) => {

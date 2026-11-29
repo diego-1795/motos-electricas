@@ -43,10 +43,17 @@ describe('textsEdit (ADR-040)', () => {
     const t = { ...textsOf(p), description: ' ', technology: [{ title: '', text: 'x' }], seo: { title: 'x'.repeat(TEXT_LIMITS.seoTitle + 1), description: '' } };
     expect(textsErrors(t, names(p))).toEqual([
       'Descripción: es obligatorio',
-      'Tecnología 1, título: es obligatorio',
+      'Título del bloque 1: es obligatorio',
       `Título para Google: máximo ${TEXT_LIMITS.seoTitle} caracteres`,
     ]);
     expect(textsErrors(textsOf(p), names(p))).toEqual([]);
+  });
+
+  it('textsErrors numera bloques y preguntas por su posición en el formulario, aunque haya vacíos antes', () => {
+    const p = makeProduct();
+    const t = textsOf(p);
+    expect(textsErrors({ ...t, technology: [{ title: '', text: ' ' }, { title: '', text: 'x' }] }, names(p))).toEqual(['Título del bloque 2: es obligatorio']);
+    expect(textsErrors({ ...t, faqs: [{ question: '', answer: '' }, { question: '', answer: '' }, { question: '¿Y?', answer: '' }] }, names(p))).toEqual(['Respuesta 3: es obligatorio']);
   });
 
   it('parseTexts rechaza formas incorrectas y versiones desconocidas', () => {

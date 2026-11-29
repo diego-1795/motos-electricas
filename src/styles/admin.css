@@ -1079,7 +1079,12 @@
   color: var(--warning);
 }
 
-/* Diálogo Textos (ADR-040): bloques de tecnología y preguntas */
+/* Diálogo Textos (ADR-040): campo con su ayuda y contador pegados; bloques de tecnología y preguntas */
+.adm-text-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
 .adm-blocks {
   list-style: none;
   margin: 0;

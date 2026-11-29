@@ -145,15 +145,17 @@ export function textsErrors(t: ProductTexts, variantNames: Record<string, string
   const highlights = t.highlights.filter((h) => h.trim());
   if (highlights.length > L.highlights) e.push(`Puntos destacados: máximo ${L.highlights}`);
   highlights.forEach((h, i) => opt(h, `Destacado ${i + 1}`, L.highlight));
-  const tech = t.technology.filter((x) => x.title.trim() || x.text.trim());
-  if (tech.length > L.technology) e.push(`Tecnología: máximo ${L.technology} bloques`);
-  tech.forEach((x, i) => {
-    req(x.title, `Tecnología ${i + 1}, título`, L.techTitle);
-    req(x.text, `Tecnología ${i + 1}, texto`, L.techText, true);
+  // Bloques y preguntas: se numeran con su posición en el formulario (los vacíos se ignoran pero cuentan)
+  // y con la misma etiqueta que la pantalla, para que el error señale el campo que se ve
+  if (t.technology.filter((x) => x.title.trim() || x.text.trim()).length > L.technology) e.push(`Tecnología: máximo ${L.technology} bloques`);
+  t.technology.forEach((x, i) => {
+    if (!x.title.trim() && !x.text.trim()) return;
+    req(x.title, `Título del bloque ${i + 1}`, L.techTitle);
+    req(x.text, `Texto del bloque ${i + 1}`, L.techText, true);
   });
-  const faqs = t.faqs.filter((f) => f.question.trim() || f.answer.trim());
-  if (faqs.length > L.faqs) e.push(`Preguntas frecuentes: máximo ${L.faqs}`);
-  faqs.forEach((f, i) => {
+  if (t.faqs.filter((f) => f.question.trim() || f.answer.trim()).length > L.faqs) e.push(`Preguntas frecuentes: máximo ${L.faqs}`);
+  t.faqs.forEach((f, i) => {
+    if (!f.question.trim() && !f.answer.trim()) return;
     req(f.question, `Pregunta ${i + 1}`, L.question);
     req(f.answer, `Respuesta ${i + 1}`, L.answer, true);
   });
