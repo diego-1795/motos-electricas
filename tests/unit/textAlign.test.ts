@@ -244,3 +244,20 @@ describe('diffParts (más casos)', () => {
     expect(diffParts('a \u{1F6F5} b', 'a \u{1F2F5} b')).toEqual({ prefix: 'a ', removed: '\u{1F6F5}', added: '\u{1F2F5}', suffix: ' b' });
   });
 });
+
+describe('valores que otra versión mantiene', () => {
+  it('Estándar se queda en 350 W y Premium 350 → 500: no propone nada para "350 W"', () => {
+    const p = makeProduct({ variants: [variant(), premiumVariant({ specsOverride: undefined })] });
+    const c = valueChanges(p, productWithSpecs(p, p.specs, { premium: { powerW: 500 } }));
+    expect(c).toEqual([]);
+    expect(applyValueChanges('Motor de 350 W', c)).toBe('Motor de 350 W');
+  });
+
+  it('dos versiones a S/ 1,200 y solo cambia una: no propone nada para "S/ 1,200"', () => {
+    const p = makeProduct({ variants: [variant(), premiumVariant({ price: pen(120000) })] });
+    const after = { ...p, variants: p.variants.map((v) => (v.id === 'premium' ? { ...v, price: pen(130000) } : v)) };
+    const c = valueChanges(p, after);
+    expect(c).toEqual([]);
+    expect(applyValueChanges('Desde S/ 1,200', c)).toBe('Desde S/ 1,200');
+  });
+});

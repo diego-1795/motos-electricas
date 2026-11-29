@@ -3,7 +3,7 @@ import { formatMoney } from './money';
 import { batteryLabel, chargeLabel, effectiveSpecs, rangeLabel } from './product';
 import type { SpecsOverride } from './specsEdit';
 import { textsOf, type ProductTexts } from './textsEdit';
-import type { Product, Specs } from './types';
+import type { Money, Product, Specs } from './types';
 
 /**
  * Aviso "Revisa los textos" (ADR-040): al cambiar un precio o una especificación desde el panel,
@@ -55,8 +55,7 @@ function numberChange(label: string, before: number | undefined, after: number |
   return { label: `${label}: ${grouped(before)} ${unit} → ${grouped(after)} ${unit}`, pairs: withUnit(before, after, unit) };
 }
 
-function rangeChange(b: Specs, a: Specs): ValueChange | null {
-  if (rangeLabel(b) === rangeLabel(a)) return null;
+function rangePairs(b: Specs, a: Specs): { from: string; to: string }[] {
   const to = rangeLabel(a);
   const [min, max] = [b.rangeMinKm, b.rangeKm];
   const [min2, max2] = [a.rangeMinKm, a.rangeKm];
@@ -71,81 +70,118 @@ function rangeChange(b: Specs, a: Specs): ValueChange | null {
           { from: `${min} a ${max} km`, to: ranged2 ? `${min2} a ${max2} km` : to },
         ]
       : [{ from: `${max} km`, to }];
-  const pairs = forms.flatMap((p) => [p, { from: p.from.replace(/ km$/, 'km'), to: p.to.replace(/ km$/, 'km') }]);
-  return { label: `Autonomía: ${rangeLabel(b)} → ${to}`, pairs };
+  return forms.flatMap((p) => [p, { from: p.from.replace(/ km$/, 'km'), to: p.to.replace(/ km$/, 'km') }]);
 }
+
+function rangeChange(b: Specs, a: Specs): ValueChange | null {
+  if (rangeLabel(b) === rangeLabel(a)) return null;
+  return { label: `Autonomía: ${rangeLabel(b)} → ${rangeLabel(a)}`, pairs: rangePairs(b, a) };
+}
+
+const voltPairs = (V: number, V2: number) => [
+  { from: `${V} V`, to: `${V2} V` },
+  { from: `${V}V`, to: `${V2}V` },
+];
+const ahPairs = (Ah: number, Ah2: number) => [
+  { from: `${Ah} Ah`, to: `${Ah2} Ah` },
+  { from: `${Ah}Ah`, to: `${Ah2}Ah` },
+];
+const batteryPairs = (b: Specs, a: Specs) => [
+  { from: `${b.battery.voltage}V ${b.battery.capacityAh}Ah`, to: `${a.battery.voltage}V ${a.battery.capacityAh}Ah` },
+  { from: `${b.battery.voltage} V ${b.battery.capacityAh} Ah`, to: `${a.battery.voltage} V ${a.battery.capacityAh} Ah` },
+];
 
 function batteryChange(b: Specs, a: Specs): ValueChange | null {
   const [V, Ah, V2, Ah2] = [b.battery.voltage, b.battery.capacityAh, a.battery.voltage, a.battery.capacityAh];
   if (V === V2 && Ah === Ah2) return null;
-  const pairs = [
-    { from: `${V}V ${Ah}Ah`, to: `${V2}V ${Ah2}Ah` },
-    { from: `${V} V ${Ah} Ah`, to: `${V2} V ${Ah2} Ah` },
-  ];
   // Sueltos solo si cambia ese valor; el par completo, más largo, gana al sustituir
-  if (V !== V2) pairs.push({ from: `${V} V`, to: `${V2} V` }, { from: `${V}V`, to: `${V2}V` });
-  if (Ah !== Ah2) pairs.push({ from: `${Ah} Ah`, to: `${Ah2} Ah` }, { from: `${Ah}Ah`, to: `${Ah2}Ah` });
+  const pairs = [...batteryPairs(b, a), ...(V !== V2 ? voltPairs(V, V2) : []), ...(Ah !== Ah2 ? ahPairs(Ah, Ah2) : [])];
   return { label: `Batería: ${batteryLabel(b)} → ${batteryLabel(a)}`, pairs };
 }
 
-function chargeChange(b: Specs, a: Specs): ValueChange | null {
-  if (chargeLabel(b) === chargeLabel(a)) return null;
+function chargePairs(b: Specs, a: Specs): { from: string; to: string }[] {
   const [b1, b2] = b.battery.chargeHours;
   const [a1, a2] = a.battery.chargeHours;
   const to = a1 === a2 ? `${a1}` : `${a1}-${a2}`;
   const froms = b1 === b2 ? [`${b1}`] : [`${b1}-${b2}`, `${b1}–${b2}`];
-  const pairs = froms.flatMap((from) => [
+  return froms.flatMap((from) => [
     { from: `${from} horas`, to: `${to} horas` },
     { from: `${from} h`, to: `${to} h` },
     { from: `${from}h`, to: `${to}h` },
   ]);
-  return { label: `Carga: ${chargeLabel(b)} → ${chargeLabel(a)}`, pairs };
 }
+
+function chargeChange(b: Specs, a: Specs): ValueChange | null {
+  if (chargeLabel(b) === chargeLabel(a)) return null;
+  return { label: `Carga: ${chargeLabel(b)} → ${chargeLabel(a)}`, pairs: chargePairs(b, a) };
+}
+
+/** Magnitudes numéricas sueltas de la ficha: etiqueta, valor y unidad */
+const numericSpecs = (s: Specs): [string, number | undefined, string][] => [
+  ['Potencia', s.powerW, 'W'],
+  ['Velocidad máxima', s.topSpeedKmh, 'km/h'],
+  ['Capacidad', s.battery.capacityKwh, 'kWh'],
+  ['Carga máxima', s.maxLoadKg, 'kg'],
+  ['Garantía', s.warrantyMonths, 'meses'],
+];
 
 function specChanges(b: Specs, a: Specs): ValueChange[] {
-  return [
-    numberChange('Potencia', b.powerW, a.powerW, 'W'),
-    numberChange('Velocidad máxima', b.topSpeedKmh, a.topSpeedKmh, 'km/h'),
-    rangeChange(b, a),
-    batteryChange(b, a),
-    numberChange('Capacidad', b.battery.capacityKwh, a.battery.capacityKwh, 'kWh'),
-    numberChange('Carga máxima', b.maxLoadKg, a.maxLoadKg, 'kg'),
-    chargeChange(b, a),
-    numberChange('Garantía', b.warrantyMonths, a.warrantyMonths, 'meses'),
-  ].filter((c): c is ValueChange => c !== null);
+  const [power, speed, kwh, load, warranty] = numericSpecs(b).map(([label, x, unit], i) => numberChange(label, x, numericSpecs(a)[i]![1], unit));
+  return [power, speed, rangeChange(b, a), batteryChange(b, a), kwh, load, chargeChange(b, a), warranty].filter((c): c is ValueChange => c !== null);
 }
 
-function priceChanges(before: Product, after: Product): ValueChange[] {
-  return after.variants.flatMap((v) => {
-    const old = before.variants.find((x) => x.id === v.id);
-    if (!old || old.price.amount === v.price.amount) return [];
-    const to = formatMoney(v.price);
-    const soles = old.price.amount / 100;
-    // "2,700" y "2700"; con céntimos también "2,799.50" (como formatMoney) y "2799.50"
-    const cents = Number.isInteger(soles) ? [] : [formatMoney(old.price).slice('S/ '.length), soles.toFixed(2)];
-    const forms = new Set([grouped(soles), String(soles), ...cents]);
-    const pairs = [...forms].flatMap((n) => [
-      { from: `S/ ${n}`, to },
-      { from: `S/${n}`, to: to.replace('S/ ', 'S/') },
-    ]);
-    return [{ label: `Precio ${v.name}: ${formatMoney(old.price)} → ${to}`, pairs }];
-  });
+/** Formas de los valores que una versión mantiene: el texto puede estar describiéndola */
+function keptForms(b: Specs, a: Specs): string[] {
+  const after = numericSpecs(a);
+  const out = numericSpecs(b).flatMap(([, x, unit], i) => (x !== undefined && x === after[i]![1] ? withUnit(x, x, unit) : []));
+  const [V, Ah] = [b.battery.voltage, b.battery.capacityAh];
+  if (V === a.battery.voltage) out.push(...voltPairs(V, V));
+  if (Ah === a.battery.capacityAh) out.push(...ahPairs(Ah, Ah));
+  if (V === a.battery.voltage && Ah === a.battery.capacityAh) out.push(...batteryPairs(b, b));
+  if (rangeLabel(b) === rangeLabel(a)) out.push(...rangePairs(b, b));
+  if (chargeLabel(b) === chargeLabel(a)) out.push(...chargePairs(b, b));
+  return out.map((p) => p.from);
+}
+
+function pricePairs(old: Money, next: Money): { from: string; to: string }[] {
+  const to = formatMoney(next);
+  const soles = old.amount / 100;
+  // "2,700" y "2700"; con céntimos también "2,799.50" (como formatMoney) y "2799.50"
+  const cents = Number.isInteger(soles) ? [] : [formatMoney(old).slice('S/ '.length), soles.toFixed(2)];
+  return [...new Set([grouped(soles), String(soles), ...cents])].flatMap((n) => [
+    { from: `S/ ${n}`, to },
+    { from: `S/${n}`, to: to.replace('S/ ', 'S/') },
+  ]);
 }
 
 /**
  * Valores que cambian entre dos versiones de la ficha: precios y especificaciones de cada versión tal como se
  * ven (effectiveSpecs ya hereda la ficha; un cambio en la ficha que todas las versiones sobrescriben no se ve).
- * Si una misma forma antigua acaba con dos sustitutas distintas (Estándar 350 → 400 y Premium 350 → 500),
- * se descarta: mejor no proponer nada que proponer mal.
+ * Se descarta una forma antigua si es ambigua: acaba con dos sustitutas distintas (Estándar 350 → 400 y
+ * Premium 350 → 500) u otra versión mantiene ese valor (Estándar sigue en 350 y Premium 350 → 500).
+ * Mejor no proponer nada que proponer mal.
  */
 export function valueChanges(before: Product, after: Product): ValueChange[] {
-  const all = [...priceChanges(before, after)];
-  for (const v of after.variants) {
+  const all: ValueChange[] = [];
+  const kept: string[] = [];
+  const pairs = after.variants.flatMap((v) => {
     const old = before.variants.find((x) => x.id === v.id);
-    if (old) all.push(...specChanges(effectiveSpecs(before, old), effectiveSpecs(after, v)));
+    return old ? [[old, v] as const] : [];
+  });
+  for (const [old, v] of pairs) {
+    if (old.price.amount === v.price.amount) kept.push(...pricePairs(old.price, old.price).map((p) => p.from));
+    else all.push({ label: `Precio ${v.name}: ${formatMoney(old.price)} → ${formatMoney(v.price)}`, pairs: pricePairs(old.price, v.price) });
   }
+  for (const [old, v] of pairs) {
+    const [b, a] = [effectiveSpecs(before, old), effectiveSpecs(after, v)];
+    all.push(...specChanges(b, a));
+    kept.push(...keptForms(b, a));
+  }
+  // Cada forma antigua → sus sustitutas; un valor que se mantiene cuenta como sustituta de sí mismo
   const targets = new Map<string, Set<string>>();
-  for (const p of all.flatMap((c) => c.pairs)) targets.set(p.from, (targets.get(p.from) ?? new Set()).add(p.to));
+  const add = (from: string, to: string) => targets.set(from, (targets.get(from) ?? new Set()).add(to));
+  for (const p of all.flatMap((c) => c.pairs)) add(p.from, p.to);
+  for (const from of kept) add(from, from);
   // Varias versiones con el mismo cambio dan el mismo par: se queda el primero
   const seen = new Set<string>();
   return all
