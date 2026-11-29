@@ -3,6 +3,7 @@ import { isUsername, normalizeUsername } from './adminAuth';
 import type { Part, Product } from './types';
 import { partSpecsChanges, partSpecsErrors, specsChanges } from './specsEdit';
 import { stockErrors } from './stock';
+import { applyTexts, parseTexts, textsChanges, textsErrors } from './textsEdit';
 
 /**
  * Política de roles del panel (ADR-018, ADR-025, ADR-026). Pura: la aplican las Pages Functions
@@ -49,7 +50,7 @@ export type PatchResult<T> = { ok: true; value: T; changes: string[] } | { ok: f
 
 // specs / variantSpecs / specs (repuestos): especificaciones, también para el editor (ADR-032)
 // stock: unidades (ADR-035), también para el editor
-const PRODUCT_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'prices', 'specs', 'variantSpecs', 'stock']);
+const PRODUCT_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'prices', 'specs', 'variantSpecs', 'stock', 'texts']);
 const PART_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'price', 'specs', 'stock']);
 
 function unknownKeys(body: object, allowed: Set<string>): string[] {
@@ -63,7 +64,8 @@ function priceErrors(amount: unknown, label: string): string[] {
 }
 
 /**
- * Aplica un ProductPatch sobre la ficha actual. Solo toca `variants[].price.amount` y `hidden`;
+ * Aplica un ProductPatch sobre la ficha actual. Solo toca precios (`variants[].price.amount`), `hidden`,
+ * stock, especificaciones y `texts` (subtítulo, claim, descripciones, destacados, tecnología, FAQ y SEO);
  * cualquier otra clave o un variantId desconocido se rechaza. Devuelve una copia (no muta).
  */
 export function applyProductPatch(original: Product, patch: ProductPatch): PatchResult<Product> {
@@ -137,6 +139,21 @@ export function applyProductPatch(original: Product, patch: ProductPatch): Patch
       return next ? { ...rest, specsOverride: next } : rest;
     });
     if (Object.values(vs).some((o) => o !== null && !isPlainObject(o))) return { ok: false, errors: ['variantSpecs: cada versión debe ser un objeto o null'] };
+  }
+
+  // Textos (ADR-040): forma y límites aquí; el servidor revalida después la ficha completa
+  if (patch.texts !== undefined) {
+    const parsed = parseTexts(patch.texts, original.variants.map((v) => v.id));
+    if (!parsed.ok) return { ok: false, errors: parsed.errors };
+    const errs = textsErrors(parsed.value, Object.fromEntries(original.variants.map((v) => [v.id, v.name])));
+    if (errs.length) return { ok: false, errors: errs };
+    const next = applyTexts(value, parsed.value);
+    const c = textsChanges(value, next);
+    if (c.length) {
+      changes.push(`textos: ${c.join(', ')}`);
+      Object.assign(value, next);
+      if (!next.seo) delete value.seo;
+    }
   }
 
   // La Premium nunca más barata que la Estándar (ADR-017), también desde el panel.

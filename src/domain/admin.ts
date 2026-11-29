@@ -1,5 +1,6 @@
 import type { Part, PartSpec, Product, Specs } from './types';
 import type { SpecsOverride } from './specsEdit';
+import type { ProductTexts } from './textsEdit';
 
 /**
  * Contrato del panel de administración (ADR-018) entre las Pages Functions
@@ -73,7 +74,7 @@ export interface AdminCatalog {
   branch: string;
 }
 
-/** Lo ÚNICO que puede cambiar un editor en una ficha: precios por variante (céntimos), visibilidad y especificaciones (ADR-032). */
+/** Lo ÚNICO que puede cambiar un editor en una ficha: precios por variante (céntimos), visibilidad, especificaciones (ADR-032), stock (ADR-035) y textos (ADR-040). */
 export interface ProductPatch {
   /** sha actual del fichero; 409 si ya no coincide */
   sha: string;
@@ -88,6 +89,8 @@ export interface ProductPatch {
   variantSpecs?: Record<string, SpecsOverride | null>;
   /** variantId → unidades en stock; null = sin control de stock (ADR-035) */
   stock?: Record<string, number | null>;
+  /** Textos de la moto (ADR-040); el servidor valida la ficha resultante */
+  texts?: ProductTexts;
 }
 
 export interface PartPatch {

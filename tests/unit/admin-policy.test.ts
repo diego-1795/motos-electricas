@@ -4,6 +4,7 @@ import { isVisible, visibleOnly } from '../../src/domain/catalog';
 import { userLists } from '../../functions/api/admin/_lib/user';
 import type { Env } from '../../functions/api/admin/_lib/env';
 import { makePart, makeProduct, premiumVariant, variant } from './fixtures';
+import { textsOf } from '../../src/domain/textsEdit';
 
 /** Política del panel de administración (ADR-018): puro, lo aplica el servidor. */
 describe('roles', () => {
@@ -132,5 +133,25 @@ describe('visibilidad pública (hidden)', () => {
     const items = [makeProduct({ slug: 'a' }), makeProduct({ slug: 'b', hidden: true }), makeProduct({ slug: 'c' })];
     expect(visibleOnly(items).map((p) => p.slug)).toEqual(['a', 'c']);
     expect(visibleOnly([makePart({ slug: 'x', hidden: true })])).toEqual([]);
+  });
+});
+
+describe('applyProductPatch con texts (ADR-040)', () => {
+  const p = makeProduct({ variants: [variant()] });
+  it('aplica los textos y los describe en una línea', () => {
+    const r = applyProductPatch(p, { sha: 's', texts: { ...textsOf(p), description: 'Nueva', highlights: ['A'] } });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.description).toBe('Nueva');
+      expect(r.changes).toEqual(['textos: descripción, destacados']);
+    }
+  });
+  it('rechaza la forma incorrecta y los textos que no se pueden publicar', () => {
+    expect(applyProductPatch(p, { sha: 's', texts: 'x' as never })).toEqual({ ok: false, errors: ['texts debe ser un objeto'] });
+    expect(applyProductPatch(p, { sha: 's', texts: { ...textsOf(p), description: '' } })).toEqual({ ok: false, errors: ['Descripción: es obligatorio'] });
+  });
+  it('sin cambios de texto → sin cambios', () => {
+    const r = applyProductPatch(p, { sha: 's', texts: textsOf(p) });
+    expect(r.ok && r.changes).toEqual([]);
   });
 });
