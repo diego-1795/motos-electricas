@@ -668,6 +668,8 @@ test.describe('Panel de administración', () => {
     await page.locator('[data-admin-change-password]').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('Cambiar contraseña');
+    // El foco inicial del formulario no lo pisa el de showModal() (Modal abre en useLayoutEffect)
+    await expect(dialog.getByLabel('Contraseña actual')).toBeFocused();
     await dialog.getByLabel('Contraseña actual').fill(MOCK_PASSWORD);
     await dialog.getByLabel('Contraseña nueva', { exact: true }).fill('Raiden#Callao2026');
     await dialog.getByLabel('Repite la contraseña nueva').fill('Raiden#Callao2026');
@@ -1423,11 +1425,11 @@ test.describe('Panel de administración', () => {
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });
 
-  /** El título para Google pasa a decir el precio Estándar (S/ 1,200): un cambio de ese precio lo menciona */
-  async function seoWithPrice(page: Page) {
-    await page.locator('[data-admin-texts-open="aguila-test"]').click();
+  /** El título para Google pasa a decir el precio Estándar (S/ 1,200 en Águila Test): un cambio de ese precio lo menciona */
+  async function seoWithPrice(page: Page, slug = 'aguila-test', title = 'Águila Test | S/ 1,200') {
+    await page.locator(`[data-admin-texts-open="${slug}"]`).click();
     const texts = page.getByRole('dialog');
-    await texts.locator('[data-text="seo.title"]').fill('Águila Test | S/ 1,200');
+    await texts.locator('[data-text="seo.title"]').fill(title);
     await texts.getByRole('button', { name: 'Guardar textos' }).click();
     await expect(texts).toBeHidden();
   }
@@ -1445,6 +1447,8 @@ test.describe('Panel de administración', () => {
     await expect(dialog.locator('[data-review-item="seo.title"]')).toBeChecked();
     await expect(dialog.locator('[data-review-intro]')).toBeFocused();
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // solo el de los textos
+    const results = await new AxeBuilder({ page }).include('dialog').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
     await dialog.locator('[data-review-only]').click();
     await expect(dialog).toBeHidden();
     const patches = calls.filter((c) => c.method === 'PATCH');
@@ -1526,6 +1530,44 @@ test.describe('Panel de administración', () => {
       await expect(save).toHaveText('Guardar');
     }
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // solo el de los textos
+  });
+
+  test('dos precios con menciones en filas distintas abren "Revisa los textos" de uno en uno y ninguna celda se queda "guardando" (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    await seoWithPrice(page, 'tigre-test', 'Tigre Test | S/ 2,700');
+    // "Oculto" de Águila tarda: su precio espera a la cola de la fila y, mientras, Tigre abre su revisión
+    await page.route('**/api/admin/products/aguila-test', async (route) => {
+      const b = route.request().postDataJSON() as { hidden?: boolean } | null;
+      if (route.request().method() === 'PATCH' && b?.hidden !== undefined) await new Promise((r) => setTimeout(r, 800));
+      return route.fallback();
+    });
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-input="tigre-test:estandar"]').fill('2800');
+    await page.locator('[data-hidden-toggle="aguila-test"]').click();
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    await page.locator('[data-price-save="tigre-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Revisa los textos: Tigre Test');
+    // Con la de Tigre abierta termina "Oculto" y el precio de Águila quiere abrir la suya: espera su turno
+    await expect(page.locator('[data-hidden-toggle="aguila-test"]')).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(3);
+    await expect(dialog).toContainText('Revisa los textos: Tigre Test');
+    await dialog.locator('[data-review-apply]').click();
+    // Al terminar la de Tigre se abre la de Águila, ya con la ficha tras "Oculto"
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    await expect(dialog.locator('[data-review-intro]')).toBeFocused();
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog).toHaveCount(0);
+    for (const cell of ['aguila-test:estandar', 'tigre-test:estandar']) await expect(page.locator(`[data-price-cell="${cell}"]`)).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).toContainText('S/ 1,300');
+    await expect(page.locator('[data-price-cell="tigre-test:estandar"]')).toContainText('S/ 2,800');
+    const patches = calls.filter((c) => c.method === 'PATCH').slice(2); // tras los dos de textos
+    expect(patches.map((c) => c.path)).toEqual(['/products/aguila-test', '/products/tigre-test', '/products/aguila-test']);
+    expect(patches[0]!.body).toEqual({ sha: 'sha-aguila-1-new', hidden: true });
+    expect(patches[1]!.body).toMatchObject({ sha: 'sha-tigre-1-new', prices: { estandar: 280000 }, texts: { seo: { title: 'Tigre Test | S/ 2,800' } } });
+    expect(patches[2]!.body).toMatchObject({ sha: 'sha-aguila-1-new-new', prices: { estandar: 130000 }, texts: { seo: { title: 'Águila Test | S/ 1,300' } } });
   });
 
   test('cerrar "Revisa los textos" con el guardado en marcha no deja la celda "guardando" aunque falle (ADR-040)', async ({ page }) => {

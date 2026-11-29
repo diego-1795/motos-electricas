@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { AdminKind, CatalogEntry } from '../../domain/admin';
+import type { AdminKind, CatalogEntry, PartPatch, ProductPatch } from '../../domain/admin';
 import { applyProductPatch } from '../../domain/adminPolicy';
-import type { CategorySlug, Part, Product, Specs } from '../../domain/types';
+import type { CategorySlug, Part, Product } from '../../domain/types';
 import { availabilityLabel, productAvailability, sortedVariants, tierLabel } from '../../domain/product';
-import type { SpecsOverride } from '../../domain/specsEdit';
 import { priceReview, reviewedPriceBody, type Mention, type PriceBody } from '../../domain/textAlign';
-import type { ProductTexts } from '../../domain/textsEdit';
 import { partKindSingular } from '../../lib/labels';
 import { AdminApiError } from '../../services/admin/AdminApiClient';
 import { kindLabel, STALE_REVIEW_MESSAGE, useAdmin } from './context';
@@ -33,28 +31,25 @@ interface Props {
 
 const categoryLabel: Record<CategorySlug, string> = { bicimotos: 'Bicimotos', trimotos: 'Trimotos', repuestos: 'Repuestos', promociones: 'Promociones' };
 
-type PatchBody = {
-  prices?: Record<string, number>;
-  price?: number;
-  hidden?: boolean;
-  stock?: Record<string, number | null> | number | null;
-  texts?: ProductTexts;
-  specs?: Specs;
-  variantSpecs?: Record<string, SpecsOverride>;
-};
+/** Cuerpo de un PATCH de la tabla: el del dominio sin el sha, que se pone al llegar su turno en la cola */
+type PatchBody = Omit<ProductPatch, 'sha'> | Omit<PartPatch, 'sha'>;
+
+/** Cómo acabó un guardado de precio: guardado, o "Volver" desde "Revisa los textos" (el precio sigue escrito) */
+type PriceOutcome = 'saved' | 'back';
+const saved = (p: Promise<void>): Promise<PriceOutcome> => p.then(() => 'saved');
 
 /** "Revisa los textos" de un precio (ADR-040): la ficha y el sha que se analizaron, y la celda que espera la decisión */
 interface PriceReview {
+  /** Identifica la revisión abierta: una que ya no es la abierta se cerró con el guardado en marcha */
+  id: number;
   product: Product;
   sha: string;
   body: PriceBody;
   changes: string[];
   mentions: Mention[];
   selected: Set<string>;
-  /** Libera la celda de precio (deja de estar "guardando") */
-  done: () => void;
-  /** Se cerró el diálogo con el guardado en marcha: al terminar, la celda se libera aunque falle */
-  closed: { current: boolean };
+  /** Libera la celda de precio (deja de estar "guardando") y el turno de la siguiente revisión */
+  done: (outcome: PriceOutcome) => void;
   saving: boolean;
   errors: string[];
   /** Tras un 409 no se puede guardar desde aquí: la tabla ya se ha recargado */
@@ -73,6 +68,11 @@ export default function CatalogTable({ kind, entries, total, admin, onEdit, onDe
   // espera a la primera y usa el sha que esta devolvió; sin esto el servidor respondería 409 a un cambio propio.
   const queues = useRef(new Map<string, Promise<void>>());
   const [review, setReview] = useState<PriceReview | null>(null);
+  // Una revisión cada vez (ADR-040): cada apertura espera a que la anterior llame a done
+  const reviewTurn = useRef<Promise<void>>(Promise.resolve());
+  const reviewSeq = useRef(0);
+  /** id de la revisión abierta; null si se cerró (también con su guardado en marcha) */
+  const openReview = useRef<number | null>(null);
   const reviewErrors = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (review?.errors.length) reviewErrors.current?.focus();
@@ -99,49 +99,83 @@ export default function CatalogTable({ kind, entries, total, admin, onEdit, onDe
     return run;
   };
 
-  /**
-   * Precio de una versión. Si algún texto de la moto dice el precio antiguo, antes "Revisa los textos" (ADR-040) y la
-   * celda espera a la decisión: guardar (con o sin los textos marcados, en un solo PATCH) o volver (sin guardar).
-   */
-  const savePrice = async (slug: string, variantId: string, cents: number): Promise<void> => {
-    const body: PriceBody = { prices: { [variantId]: cents } };
-    // Primero terminan las escrituras pendientes de la fila: se analiza la ficha tal como ha quedado (dos precios seguidos)
-    await queues.current.get(`${kind}/${slug}`)?.catch(() => undefined);
+  /** Espera a que la cola de la fila deje de cambiar ("Oculto" o el stock pulsados mientras tanto también cuentan) */
+  const settle = async (slug: string) => {
+    const key = `${kind}/${slug}`;
+    let q: Promise<void> | undefined;
+    do {
+      q = queues.current.get(key);
+      await q?.catch(() => undefined);
+    } while (q !== queues.current.get(key));
+  };
+
+  /** La ficha tal como ha quedado tras sus escrituras pendientes, y qué textos dicen el precio antiguo */
+  const analyse = async (slug: string, body: PriceBody) => {
+    await settle(slug);
     const entry = latestEntry(kind, slug);
     if (!entry) throw new Error('La ficha ya no está en el catálogo; recarga la página');
     const product = entry.data as Product;
-    const { changes, mentions } = priceReview(product, body);
-    if (!mentions.length) return patch(slug, body);
-    return new Promise<void>((done) =>
-      setReview({ product, sha: entry.sha, body, changes, mentions, selected: new Set(mentions.map((m) => m.id)), done, closed: { current: false }, saving: false, errors: [], stale: false }),
-    );
+    return { entry, product, ...priceReview(product, body) };
+  };
+
+  /**
+   * Precio de una versión. Si algún texto de la moto dice el precio antiguo, antes "Revisa los textos" (ADR-040) y la
+   * celda espera a la decisión: guardar (con o sin los textos marcados, en un solo PATCH) o volver (sin guardar).
+   * Las revisiones se abren de una en una: la siguiente espera a que la anterior termine.
+   */
+  const savePrice = async (slug: string, variantId: string, cents: number): Promise<PriceOutcome> => {
+    const body: PriceBody = { prices: { [variantId]: cents } };
+    if (!(await analyse(slug, body)).mentions.length) return saved(patch(slug, body));
+    const prev = reviewTurn.current;
+    let release!: () => void;
+    const mine = new Promise<void>((r) => (release = r));
+    reviewTurn.current = prev.then(() => mine);
+    await prev;
+    try {
+      // Otra vez: la revisión anterior pudo cambiar esta misma ficha
+      const { entry, product, changes, mentions } = await analyse(slug, body);
+      if (!mentions.length) return await saved(patch(slug, body));
+      const id = ++reviewSeq.current;
+      openReview.current = id;
+      return await new Promise<PriceOutcome>((done) =>
+        setReview({ id, product, sha: entry.sha, body, changes, mentions, selected: new Set(mentions.map((m) => m.id)), done, saving: false, errors: [], stale: false }),
+      );
+    } finally {
+      release();
+    }
   };
 
   const finishReview = async (apply: boolean) => {
     if (!review || review.saving || review.stale) return;
     const r = review;
+    const isOpen = () => openReview.current === r.id;
     setReview({ ...r, saving: true, errors: [] });
     try {
       // Con el sha de la versión revisada: si otro la cambió mientras tanto, 409 y no se pisan sus textos
       await patch(r.product.slug, apply ? reviewedPriceBody(r.product, r.body, r.mentions, r.selected) : r.body, r.sha);
-      if (!r.closed.current) setReview(null);
-      r.done();
+      if (isOpen()) closeOpen();
+      r.done('saved');
     } catch (err) {
       const msg = handleError(err);
       // Cerrado durante el guardado: el aviso ya está en la región de alertas y la celda conserva el precio escrito
-      if (r.closed.current) return r.done();
+      if (!isOpen()) return r.done('back');
       const stale = err instanceof AdminApiError && err.status === 409;
       const errors = stale ? [msg, STALE_REVIEW_MESSAGE] : err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg];
-      setReview((cur) => (cur ? { ...cur, saving: false, errors, stale } : cur));
+      setReview((cur) => (cur?.id === r.id ? { ...cur, saving: false, errors, stale } : cur));
     }
+  };
+
+  const closeOpen = () => {
+    openReview.current = null;
+    setReview(null);
   };
 
   /** "Volver", Escape o ✕: el precio sigue escrito en la celda, sin guardar; el diálogo nativo devuelve el foco a "Guardar" */
   const closeReview = () => {
     if (!review) return;
-    review.closed.current = true;
-    setReview(null);
-    if (!review.saving) review.done();
+    closeOpen();
+    // Con el guardado en marcha, la celda se libera cuando este termine (finishReview)
+    if (!review.saving) review.done('back');
   };
 
   const toggleReview = (id: string) =>
@@ -218,7 +252,7 @@ export default function CatalogTable({ kind, entries, total, admin, onEdit, onDe
                         name={`Precio de ${part.name}`}
                         amount={part.price.amount}
                         testId={part.slug}
-                        onSave={(cents) => patch(part.slug, { price: cents })}
+                        onSave={(cents) => saved(patch(part.slug, { price: cents }))}
                       />
                     )}
                   </td>
@@ -273,7 +307,7 @@ export default function CatalogTable({ kind, entries, total, admin, onEdit, onDe
         </table>
       </div>
       {review && (
-        <Modal title={`Revisa los textos: ${review.product.name}`} onClose={closeReview} wide>
+        <Modal key={review.id} title={`Revisa los textos: ${review.product.name}`} onClose={closeReview} wide>
           {review.errors.length > 0 && (
             <div class="adm-errors" role="alert" tabIndex={-1} ref={reviewErrors} data-admin-review-errors>
               <strong>No se ha guardado:</strong>
