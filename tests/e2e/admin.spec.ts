@@ -1316,6 +1316,10 @@ test.describe('Panel de administración', () => {
     const review = dialog.locator('[data-admin-review]');
     await expect(review.locator('[data-review-item]')).toHaveCount(1);
     await expect(review.locator('[data-review-item="variantDescriptions.estandar"]')).toBeChecked();
+    // El aviso de validación del intento anterior desaparece al abrir la revisión
+    await expect(dialog.locator('[data-admin-specs-errors]')).toHaveCount(0);
+    // Cada casilla lleva como descripción la frase que cambia
+    await expect(review.getByRole('checkbox', { name: 'Descripción corta de Estándar' })).toHaveAccessibleDescription(/Cambia «12Ah» por «20Ah»/);
     await review.locator('[data-review-only]').click();
     await expect(dialog).toBeHidden();
     const patch = calls.find((c) => c.method === 'PATCH')!;
@@ -1383,6 +1387,27 @@ test.describe('Panel de administración', () => {
     expect(body.specs.powerW).toBe(350);
     expect(body.variantSpecs.premium).toMatchObject({ powerW: 600, features: ['Motor de 600 W', 'Frenos de disco'] });
     expect(body.variantSpecs.estandar).toBeNull();
+  });
+
+  test('un 409 en "Revisa los textos" bloquea los botones de guardar y "Volver" conserva el aviso (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor', writeStatus: 409 });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-spec="powerW"]').fill('400');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    const review = dialog.locator('[data-admin-review]');
+    await review.locator('[data-review-apply]').click();
+    const errs = dialog.locator('[data-admin-specs-errors]');
+    await expect(errs).toBeVisible();
+    await expect(review.locator('[data-review-apply]')).toHaveAttribute('aria-disabled', 'true');
+    await expect(review.locator('[data-review-only]')).toHaveAttribute('aria-disabled', 'true');
+    // Bloqueado: pulsarlo igualmente no envía otro PATCH
+    await review.locator('[data-review-only]').click({ force: true });
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(errs).toBeVisible();
+    await expect(dialog.locator('[data-admin-specs-save]')).toHaveAttribute('aria-disabled', 'true');
   });
 
   test('"Volver" desde "Revisa los textos" vuelve al formulario sin guardar (ADR-040)', async ({ page }) => {

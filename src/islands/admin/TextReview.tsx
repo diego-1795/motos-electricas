@@ -1,5 +1,5 @@
 // src/islands/admin/TextReview.tsx
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useId, useRef } from 'preact/hooks';
 import { diffParts, type Mention } from '../../domain/textAlign';
 
 /**
@@ -15,10 +15,14 @@ interface Props {
   onSaveOnly: () => void;
   onBack: () => void;
   saving: boolean;
+  /** Tras un 409 el guardado está bloqueado: los botones lo anuncian como en el formulario */
+  stale?: boolean;
 }
 
-export default function TextReview({ changes, mentions, selected, onToggle, onSaveSelected, onSaveOnly, onBack, saving }: Props) {
+export default function TextReview({ changes, mentions, selected, onToggle, onSaveSelected, onSaveOnly, onBack, saving, stale = false }: Props) {
   const intro = useRef<HTMLParagraphElement>(null);
+  const uid = useId();
+  const textId = (id: string) => `${uid}-${id.replace(/[^\w-]/g, '-')}`;
   useEffect(() => intro.current?.focus(), []);
   return (
     <div class="adm-review" data-admin-review>
@@ -32,10 +36,10 @@ export default function TextReview({ changes, mentions, selected, onToggle, onSa
           return (
             <li key={m.id} class="adm-review__item">
               <label class="adm-review__check">
-                <input type="checkbox" checked={selected.has(m.id)} onChange={() => onToggle(m.id)} data-review-item={m.id} />
+                <input type="checkbox" checked={selected.has(m.id)} onChange={() => onToggle(m.id)} aria-describedby={textId(m.id)} data-review-item={m.id} />
                 <strong>{m.label}</strong>
               </label>
-              <p class="adm-review__text">
+              <p class="adm-review__text" id={textId(m.id)}>
                 <span class="visually-hidden">{`Cambia «${d.removed}» por «${d.added}»: `}</span>
                 {d.prefix}
                 <del>{d.removed}</del>
@@ -50,10 +54,10 @@ export default function TextReview({ changes, mentions, selected, onToggle, onSa
         <button type="button" class="btn btn--ghost" onClick={onBack} disabled={saving}>
           Volver
         </button>
-        <button type="button" class="btn btn--secondary" onClick={onSaveOnly} disabled={saving} data-review-only>
+        <button type="button" class="btn btn--secondary" onClick={onSaveOnly} disabled={saving} aria-disabled={stale || undefined} data-review-only>
           Guardar solo el dato
         </button>
-        <button type="button" class="btn btn--primary" onClick={onSaveSelected} disabled={saving || selected.size === 0} data-review-apply>
+        <button type="button" class="btn btn--primary" onClick={onSaveSelected} disabled={saving || selected.size === 0} aria-disabled={stale || undefined} data-review-apply>
           {saving ? 'Guardando…' : 'Guardar con los textos marcados'}
         </button>
       </div>

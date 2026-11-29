@@ -106,7 +106,7 @@ export function useSave(kind: 'products' | 'repuestos', slug: string, onClose: (
     </div>
   );
 
-  return { save, setErrors, errorBox, actions, saving };
+  return { save, setErrors, errorBox, actions, saving, stale };
 }
 
 /* ---------- Campos ---------- */
@@ -184,7 +184,7 @@ function BatteryFields({ value, onChange, prefix }: { value: BatteryForm; onChan
 function ProductSpecs({ product, onClose }: { product: Product; onClose: () => void }) {
   const [form, setForm] = useState<SpecsForm>(() => specsToForm(product.specs));
   const [overrides, setOverrides] = useState<Record<string, OverrideForm>>(() => Object.fromEntries(product.variants.map((v) => [v.id, overrideToForm(v.specsOverride, product.specs.battery)])));
-  const { save, setErrors, errorBox, actions, saving } = useSave('products', product.slug, onClose);
+  const { save, setErrors, errorBox, actions, saving, stale } = useSave('products', product.slug, onClose);
   const [review, setReview] = useState<{ body: SpecsBody; changes: string[]; mentions: Mention[]; selected: Set<string> } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const backToForm = useRef(false);
@@ -215,7 +215,11 @@ function ProductSpecs({ product, onClose }: { product: Product; onClose: () => v
     const changes = valueChanges(product, productWithSpecs(product, body.specs, body.variantSpecs));
     const names = Object.fromEntries(product.variants.map((v) => [v.id, v.name]));
     const mentions = findMentions(specsReviewDoc(product, body), changes, names);
-    if (mentions.length) return setReview({ body, changes: changes.map((c) => c.label), mentions, selected: new Set(mentions.map((m) => m.id)) });
+    if (mentions.length) {
+      // Los errores de validación de un intento anterior ya no aplican
+      setErrors([]);
+      return setReview({ body, changes: changes.map((c) => c.label), mentions, selected: new Set(mentions.map((m) => m.id)) });
+    }
     void save({ ...body });
   };
 
@@ -232,8 +236,8 @@ function ProductSpecs({ product, onClose }: { product: Product; onClose: () => v
       return { ...r, selected };
     });
   const back = () => {
+    // Sin limpiar errores: el motivo de un 422 sigue a la vista en el formulario
     backToForm.current = true;
-    setErrors([]);
     setReview(null);
   };
 
@@ -258,6 +262,7 @@ function ProductSpecs({ product, onClose }: { product: Product; onClose: () => v
             onSaveOnly={() => saveReviewed(false)}
             onBack={back}
             saving={saving}
+            stale={stale}
           />
         </>
       ) : (
