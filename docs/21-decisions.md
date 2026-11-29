@@ -436,7 +436,7 @@ En el Excel, Royal Tiger (350 W S/ 1,800 / 500 W S/ 1,400), Vortex Kobra (S/ 1,5
 
 ## ADR-028 — Enlaces de WhatsApp con `api.whatsapp.com/send` en vez de `wa.me`
 
-**Fecha:** 2026-11-24 · **Estado:** aceptada
+**Fecha:** 2026-11-24 · **Estado:** aceptada; los emojis de los mensajes se retiran en ADR-039
 
 **Contexto.** El mensaje del carrito, del contacto y de las fichas lleva emojis (👋 🏍️ 🔋 💰 📝). Diego vio que en WhatsApp llegaban como "�". Con `curl -D -` se comprobó que `https://wa.me/<n>?text=…` responde con una redirección a `api.whatsapp.com/send/?phone=…&text=…` en la que cada emoji fuera del plano básico de Unicode se ha cambiado por `%EF%BF%BD` (U+FFFD, "�"). El fallo está en el servidor de WhatsApp, no en nuestro `encodeURIComponent`. `https://api.whatsapp.com/send?phone=…&text=…` responde 200 y conserva los emojis.
 
@@ -627,3 +627,18 @@ En el Excel, Royal Tiger (350 W S/ 1,800 / 500 W S/ 1,400), Vortex Kobra (S/ 1,5
 
 **Consecuencias.** La SKU `RD-TITANRHINO-800` no se cambia: es un identificador, no un texto visible. Los cables de freno "500 W - 800 W" siguen igual hasta que el cliente confirme si valen para el motor de 1,000 W.
 
+## ADR-039 — Mensajes de WhatsApp sin emojis
+
+**Fecha:** 2026-11-29 · **Estado:** aceptada
+
+**Contexto.** Después de ADR-028, Diego seguía viendo "Hola �" al pulsar los botones de WhatsApp desde Chrome en el ordenador. Comprobado el 2026-11-29: todos los enlaces de producción van a `api.whatsapp.com/send` con el 👋 bien codificado (`%F0%9F%91%8B`), y la página intermedia de WhatsApp lo pasa intacto tanto a `whatsapp://send` como a `web.whatsapp.com/send`. El emoji se pierde dentro de WhatsApp Web, así que desde la web no hay enlace que lo evite. `wa.me` sigue rompiéndolo en el servidor.
+
+**Decisión.** Los mensajes predefinidos de WhatsApp no llevan emojis:
+- saludo "Hola, …" en asesoría, consulta de modelo, pedido, contacto, soporte, manual, categoría, garantía y repuestos;
+- en el pedido, cada línea empieza por "• " (U+2022, un carácter tipográfico, no un emoji), y quedan "Total estimado:" y "Notas:" sin icono.
+
+Desaparecen los iconos por tipo de repuesto (`accessoryIcon`). `tests/unit/whatsapp-no-emoji.test.ts` comprueba los mensajes del constructor y cualquier "Hola …" escrito en `src`.
+
+**Alternativas consideradas.** *Emojis antiguos (✋, ⚡):* podrían aguantar, pero no estaba comprobado en WhatsApp Web y no hay equivalentes para moto, batería o total. *Dejarlos:* en el ordenador el cliente envía "Hola �".
+
+**Consecuencias.** El mensaje se ve igual en el móvil, en la app de escritorio y en WhatsApp Web. Cuando los mensajes sean editables desde el panel (spec `docs/26`), el panel avisará si se escribe un emoji.

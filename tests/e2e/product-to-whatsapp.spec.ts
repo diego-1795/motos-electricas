@@ -89,8 +89,8 @@ test.describe('Ficha de producto → carrito → WhatsApp', () => {
     expect(href!.startsWith(WA_PREFIX)).toBe(true);
     expect(href).not.toContain(' ');
     const decoded = decodeWaHref(href!);
-    expect(decoded).toContain('Estoy interesado en realizar el siguiente pedido');
-    expect(decoded).toContain('🏍️ Golden Eagle');
+    expect(decoded).toContain('estoy interesado en realizar el siguiente pedido');
+    expect(decoded).toContain('• Golden Eagle');
     expect(decoded).toContain('Variante: Premium');
     expect(decoded).toContain('Cantidad: 2');
     expect(decoded).toMatch(/Total estimado: S\/[  ]3,000/);

@@ -24,17 +24,17 @@ const fullCart = (notes = '') => {
 };
 
 describe('buildMessage', () => {
-  it('estructura completa: saludo, producto, repuestos con iconos, total, notas y cierre', () => {
+  it('estructura completa: saludo, producto, repuestos, total, notas y cierre', () => {
     const msg = norm(buildMessage(fullCart('Entrega en Lima')));
     // 2 × 1,500 + 450 + 2 × 129 = S/ 3,708
     expect(msg).toBe(
       [
-        'Hola 👋\nEstoy interesado en realizar el siguiente pedido:',
-        '🏍️ Águila Test\nVariante: Premium\nColor: Negro\nCantidad: 2',
-        '🔋 Batería 48V 20Ah\nCantidad: 1',
-        '🪖 Casco integral\nCantidad: 2',
-        '💰 Total estimado: S/ 3,708',
-        '📝 Notas: Entrega en Lima',
+        'Hola, estoy interesado en realizar el siguiente pedido:',
+        '• Águila Test\nVariante: Premium\nColor: Negro\nCantidad: 2',
+        '• Batería 48V 20Ah\nCantidad: 1',
+        '• Casco integral\nCantidad: 2',
+        'Total estimado: S/ 3,708',
+        'Notas: Entrega en Lima',
         '¿Pueden confirmarme disponibilidad y condiciones de compra?',
       ].join('\n\n'),
     );
@@ -49,7 +49,7 @@ describe('buildMessage', () => {
     let c = addItem(emptyCart(), partItem('casco', 'Casco', 100), MAX);
     c = addItem(c, bikeItem(), MAX);
     const msg = buildMessage(c);
-    expect(msg.indexOf('🏍️ Águila Test')).toBeLessThan(msg.indexOf('🪖 Casco'));
+    expect(msg.indexOf('• Águila Test')).toBeLessThan(msg.indexOf('• Casco'));
   });
 
   it('acepta saludo y cierre personalizados', () => {
@@ -59,7 +59,7 @@ describe('buildMessage', () => {
   });
 
   it('carrito vacío → total S/ 0', () => {
-    expect(norm(buildMessage(emptyCart()))).toContain('💰 Total estimado: S/ 0');
+    expect(norm(buildMessage(emptyCart()))).toContain('Total estimado: S/ 0');
   });
 
   it('tolera notes undefined en carritos antiguos', () => {
@@ -77,15 +77,13 @@ describe('buildMessage', () => {
 describe('formatItem', () => {
   it('producto sin variante ni color solo muestra nombre y cantidad', () => {
     const item = { ...bikeItem({ variantName: undefined, colorName: undefined }), key: 'k' };
-    expect(formatItem(item)).toBe('🏍️ Águila Test\nCantidad: 1');
+    expect(formatItem(item)).toBe('• Águila Test\nCantidad: 1');
   });
-  it('iconos por tipo de repuesto', () => {
+  it('repuestos y motos con la misma viñeta, sin emojis (ADR-039)', () => {
     const mk = (name: string) => ({ ...partItem('x', name, 1), key: 'k' });
-    expect(formatItem(mk('Batería Chilwee 48V 12Ah'))).toMatch(/^🔋/);
-    expect(formatItem(mk('Cargador 48V 12Ah'))).toMatch(/^🔌/);
-    expect(formatItem(mk('Baúl trasero'))).toMatch(/^🧳/);
-    expect(formatItem(mk('Alarma 350W'))).toMatch(/^🔒/);
-    expect(formatItem(mk('Motor 350 W'))).toMatch(/^🧩/);
+    for (const n of ['Batería Chilwee 48V 12Ah', 'Cargador 48V 12Ah', 'Baúl trasero', 'Alarma 350W', 'Motor 350 W']) {
+      expect(formatItem(mk(n))).toBe(`• ${n}\nCantidad: 1`);
+    }
   });
 });
 
@@ -129,7 +127,7 @@ describe('buildUrl', () => {
 describe('buildInquiryMessage', () => {
   it('con y sin variante', () => {
     expect(buildInquiryMessage('Golden Eagle')).toBe(
-      'Hola 👋\nMe interesa el modelo Golden Eagle. ¿Pueden darme más información sobre disponibilidad, precio y condiciones de compra?',
+      'Hola, me interesa el modelo Golden Eagle. ¿Pueden darme más información sobre disponibilidad, precio y condiciones de compra?',
     );
     expect(buildInquiryMessage('Golden Eagle', 'Premium')).toContain('Golden Eagle (Premium).');
   });
@@ -139,7 +137,7 @@ describe('buildRequest', () => {
   it('devuelve teléfono, mensaje y url coherentes', () => {
     const req = buildRequest(fullCart('Entrega en Lima'), { phone: '51900000000' });
     expect(req.phone).toBe('51900000000');
-    expect(req.message).toContain('Estoy interesado en realizar el siguiente pedido');
+    expect(req.message).toContain('estoy interesado en realizar el siguiente pedido');
     expect(req.url).toBe(buildUrl('51900000000', req.message));
     expect(decodeURIComponent(req.url.split('text=')[1]!)).toBe(req.message);
   });
@@ -163,7 +161,7 @@ const form = (over: Partial<ContactFormData> = {}): ContactFormData => ({
 describe('buildContactMessage', () => {
   it('compone saludo, asunto, teléfono y mensaje en líneas separadas', () => {
     expect(buildContactMessage(form())).toBe(
-      ['Hola 👋 Soy Ana Prueba y escribo desde la web.', 'Asunto: Repuestos', 'Teléfono: +51 900 000 000', 'Mensaje: Necesito una batería para mi bicimoto.'].join(
+      ['Hola, soy Ana Prueba y escribo desde la web.', 'Asunto: Repuestos', 'Teléfono: +51 900 000 000', 'Mensaje: Necesito una batería para mi bicimoto.'].join(
         '\n',
       ),
     );
@@ -171,17 +169,17 @@ describe('buildContactMessage', () => {
 
   it('omite teléfono y mensaje vacíos; nombre vacío → "un cliente"', () => {
     const msg = buildContactMessage(form({ name: '   ', phone: '', message: '' }));
-    expect(msg).toBe('Hola 👋 Soy un cliente y escribo desde la web.\nAsunto: Repuestos');
+    expect(msg).toBe('Hola, soy un cliente y escribo desde la web.\nAsunto: Repuestos');
     expect(msg).not.toContain('Teléfono');
     expect(msg).not.toContain('Mensaje');
   });
 
   it('sanea nombre y teléfono: quita control chars, colapsa espacios y recorta a 80/24', () => {
     const msg = buildContactMessage(form({ name: '  Ana\u0000   Pérez\n', phone: '\u0007+51  999   111' }));
-    expect(msg).toContain('Soy Ana Pérez y escribo');
+    expect(msg).toContain('soy Ana Pérez y escribo');
     expect(msg).toContain('Teléfono: +51 999 111');
     const long = buildContactMessage(form({ name: 'n'.repeat(200), phone: '9'.repeat(60) }));
-    expect(long.match(/Soy (n+) y/)![1]).toHaveLength(80);
+    expect(long.match(/soy (n+) y/)![1]).toHaveLength(80);
     expect(long.match(/Teléfono: (9+)/)![1]).toHaveLength(24);
   });
 

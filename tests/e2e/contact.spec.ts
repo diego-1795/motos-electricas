@@ -28,7 +28,7 @@ test.describe('Formulario de contacto → WhatsApp', () => {
     expect(url).toContain(encodeURIComponent(NAME));
     expect(url).toContain(encodeURIComponent(MESSAGE));
     const decoded = decodeURIComponent(url.split('text=')[1]!);
-    expect(decoded).toContain(`Soy ${NAME} y escribo desde la web.`);
+    expect(decoded).toContain(`soy ${NAME} y escribo desde la web.`);
     expect(decoded).toContain('Asunto: Repuestos');
     expect(decoded).toContain(`Teléfono: ${PHONE}`);
     expect(decoded).toContain(`Mensaje: ${MESSAGE}`);
@@ -70,7 +70,7 @@ test.describe('Formulario de contacto → WhatsApp', () => {
     await page.locator('[data-contact-whatsapp]').click();
     await expect.poll(async () => (await openedUrls(page)).length).toBe(1);
     const decoded = decodeURIComponent((await openedUrls(page))[0]!.split('text=')[1]!);
-    expect(decoded).toContain('Soy Ana');
+    expect(decoded).toContain('soy Ana');
     expect(decoded).not.toContain('Teléfono');
     expect(decoded).toContain('Asunto: Compra');
   });

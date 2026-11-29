@@ -17,7 +17,7 @@ interface Props {
 }
 const { source, productName, variantName, message, slug, class: cls } = Astro.props;
 const text =
-  message ?? (productName ? buildInquiryMessage(productName, variantName) : `Hola 👋 Me gustaría recibir asesoría para elegir mi bicimoto eléctrica RAIDEN.`);
+  message ?? (productName ? buildInquiryMessage(productName, variantName) : `Hola, me gustaría recibir asesoría para elegir mi bicimoto eléctrica RAIDEN.`);
 const href = buildUrl(site.whatsappNumber, text);
 ---
 
