@@ -188,6 +188,16 @@ describe('PATCH', () => {
     const bad = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: res.sha, texts: { ...texts, subtitle: '' } }));
     expect(bad.code).toBe('validation');
   });
+
+  it('precio y textos en el mismo PATCH: una sola escritura con los dos cambios; la regla Premium ≥ Estándar sigue mandando', async () => {
+    const texts = { ...textsOf(aguila), description: 'Ahora más barata.' };
+    const res = await patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', prices: { estandar: 125000 }, texts });
+    expect(store.writes).toHaveLength(1);
+    expect(res.commit?.message).toBe('chore(catalog): actualizar aguila-test por william\n\nEstándar: 120000 → 125000\ntextos: descripción');
+    const bad = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: res.sha, prices: { premium: 100 }, texts }));
+    expect(bad.code).toBe('validation');
+    expect(store.writes).toHaveLength(1);
+  });
 });
 
 describe('PUT', () => {

@@ -115,7 +115,8 @@ export async function patchEntry<K extends AdminKind>(ctx: HandlerContext, kind:
   // Especificaciones (ADR-032) y textos (ADR-040): la ficha resultante pasa por el mismo esquema y reglas que un PUT completo
   if ('specs' in body || 'variantSpecs' in body || 'texts' in body) {
     const checked = kind === 'products' ? parseProduct(result.value, {}) : parsePart(result.value, {});
-    const msg = 'specs' in body || 'variantSpecs' in body ? `Las especificaciones de ${slug} no son válidas` : `Los textos de ${slug} no son válidos`;
+    const hasSpecs = 'specs' in body || 'variantSpecs' in body;
+    const msg = hasSpecs && 'texts' in body ? `Los cambios de ${slug} no son válidos` : hasSpecs ? `Las especificaciones de ${slug} no son válidas` : `Los textos de ${slug} no son válidos`;
     if (!checked.ok) throw validation(msg, checked.errors);
   }
 

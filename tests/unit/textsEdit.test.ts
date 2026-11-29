@@ -77,6 +77,12 @@ describe('textsEdit (ADR-040)', () => {
     expect(applyTexts(p, { ...t, description: 'Línea 1\r\nLínea 2' }).description).toBe('Línea 1\nLínea 2');
   });
 
+  it('rechaza caracteres de control e invisibles de dirección', () => {
+    const p = makeProduct();
+    expect(textsErrors({ ...textsOf(p), subtitle: 'Bici\u0000', claim: 'Hola\u202E' }, names(p))).toEqual(['Subtítulo: tiene caracteres no permitidos', 'Claim: tiene caracteres no permitidos']);
+    expect(textsErrors({ ...textsOf(p), description: 'Línea\tcon tabulador\ny salto' }, names(p))).toEqual([]);
+  });
+
   it('textsChanges nombra lo que cambia para el commit', () => {
     const p = makeProduct({ variants: [variant()] });
     const after = applyTexts(p, { ...textsOf(p), description: 'Nueva', highlights: ['A'], seo: { title: 'T', description: '' }, variantDescriptions: { estandar: '400 W' } });

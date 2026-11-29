@@ -41,6 +41,8 @@ export const SEO_TITLE_IDEAL = 60;
 
 const TEXT_KEYS = new Set(['subtitle', 'claim', 'description', 'variantDescriptions', 'highlights', 'technology', 'faqs', 'seo']);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Caracteres de control e invisibles de dirección (no tabulador ni saltos): ensucian el JSON y la página */
+const HIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/;
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const block = (s: string) => s.replace(/\r\n?/g, '\n').trim();
 
@@ -127,11 +129,14 @@ export function textsErrors(t: ProductTexts, variantNames: Record<string, string
   const clean = (v: string, multiline: boolean) => (multiline ? block(v) : oneLine(v));
   const req = (v: string, label: string, max: number, multiline = false) => {
     const s = clean(v, multiline);
-    if (!s) e.push(`${label}: es obligatorio`);
+    if (HIDDEN.test(s)) e.push(`${label}: tiene caracteres no permitidos`);
+    else if (!s) e.push(`${label}: es obligatorio`);
     else if (s.length > max) e.push(`${label}: máximo ${max} caracteres`);
   };
   const opt = (v: string, label: string, max: number, multiline = false) => {
-    if (clean(v, multiline).length > max) e.push(`${label}: máximo ${max} caracteres`);
+    const s = clean(v, multiline);
+    if (HIDDEN.test(s)) e.push(`${label}: tiene caracteres no permitidos`);
+    else if (s.length > max) e.push(`${label}: máximo ${max} caracteres`);
   };
   req(t.subtitle, 'Subtítulo', L.subtitle);
   req(t.claim, 'Claim', L.claim);
