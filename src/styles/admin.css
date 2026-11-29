@@ -1104,3 +1104,40 @@
   gap: var(--s-2);
   justify-content: flex-end;
 }
+
+/* Revisa los textos (ADR-040) */
+.adm-review__title {
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-lg);
+}
+.adm-review__list {
+  list-style: none;
+  margin: var(--s-3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+.adm-review__item {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--s-3);
+  background: var(--bg-elev);
+}
+.adm-review__check {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.adm-review__text {
+  margin: var(--s-2) 0 0;
+  overflow-wrap: anywhere;
+}
+.adm-review__text del {
+  text-decoration: line-through;
+  color: var(--danger);
+}
+.adm-review__text ins {
+  text-decoration: none;
+  font-weight: var(--fw-semibold);
+  color: var(--success);
+}

@@ -274,6 +274,36 @@ export function productWithSpecs(p: Product, specs: Specs, variantSpecs: Record<
   };
 }
 
+/** PATCH de Especificaciones de una moto (lo que envía SpecsDialog) */
+export interface SpecsBody {
+  specs: Specs;
+  variantSpecs: Record<string, SpecsOverride | null>;
+}
+
+/** Características propias de cada versión según los overrides que se van a enviar: null o sin features no cuenta */
+export function overrideFeatures(variantSpecs: Record<string, SpecsOverride | null>): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(variantSpecs).flatMap(([id, o]) => (o?.features ? [[id, o.features]] : [])));
+}
+
+/** Documento a revisar al guardar especificaciones: los textos de la ficha y las características NUEVAS (ficha y versiones) */
+export function specsReviewDoc(p: Product, body: SpecsBody): TextDoc {
+  return docOf(p, body.specs.features, overrideFeatures(body.variantSpecs));
+}
+
+/**
+ * El PATCH de Especificaciones con las menciones marcadas aplicadas: las características vuelven a `specs` y a cada
+ * versión que ya traía las suyas en el override; `texts` solo si se marcó algún texto que no es una característica.
+ */
+export function reviewedSpecsBody(p: Product, body: SpecsBody, mentions: Mention[], selected: ReadonlySet<string>): SpecsBody & { texts?: ProductTexts } {
+  const doc = applyMentions(specsReviewDoc(p, body), mentions, selected);
+  const variantSpecs = Object.fromEntries(
+    Object.entries(body.variantSpecs).map(([id, o]) => [id, o?.features && doc.variantFeatures[id] ? { ...o, features: doc.variantFeatures[id] } : o]),
+  );
+  const out: SpecsBody = { specs: { ...body.specs, features: doc.features }, variantSpecs };
+  const touchesTexts = mentions.some((m) => selected.has(m.id) && !m.id.startsWith('features.') && !m.id.startsWith('variantFeatures.'));
+  return touchesTexts ? { ...out, texts: doc.texts } : out;
+}
+
 const DIGIT = /\p{N}/u;
 const isHigh = (s: string, k: number) => k >= 0 && k < s.length && s.charCodeAt(k) >= 0xd800 && s.charCodeAt(k) <= 0xdbff;
 const isLow = (s: string, k: number) => k >= 0 && k < s.length && s.charCodeAt(k) >= 0xdc00 && s.charCodeAt(k) <= 0xdfff;

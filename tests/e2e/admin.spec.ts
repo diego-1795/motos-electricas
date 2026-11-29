@@ -1312,6 +1312,11 @@ test.describe('Panel de administración', () => {
     const premium = before.variants.find((v) => v.tier === 'premium')!;
     await field(`${premium.id}.rangeKm`).fill('90');
     await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    // La batería pasa a 20 Ah y la descripción corta de Estándar dice "48V 12Ah": "Revisa los textos" la propone (ADR-040)
+    const review = dialog.locator('[data-admin-review]');
+    await expect(review.locator('[data-review-item]')).toHaveCount(1);
+    await expect(review.locator('[data-review-item="variantDescriptions.estandar"]')).toBeChecked();
+    await review.locator('[data-review-only]').click();
     await expect(dialog).toBeHidden();
     const patch = calls.find((c) => c.method === 'PATCH')!;
     expect(patch.path).toBe('/products/aguila-test');
@@ -1323,6 +1328,74 @@ test.describe('Panel de administración', () => {
     expect(body.specs.features).toEqual(['Frenos de disco', 'Alarma']);
     expect(body.variantSpecs[premium.id]).toMatchObject({ rangeKm: 90 });
     await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+  });
+
+  test('al cambiar la potencia, "Revisa los textos" propone las frases con 350 W; desmarcar una envía un único PATCH (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-spec="powerW"]').fill('400');
+    await dialog.locator('[data-spec="features"]').fill('Motor de 350 W\nAlarma');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    const review = dialog.locator('[data-admin-review]');
+    await expect(review).toContainText('Potencia: 350 W → 400 W');
+    // Premium sobrescribe la potencia (500 W): solo cambian la descripción corta de Estándar y la característica 1
+    await expect(review.locator('[data-review-item]')).toHaveCount(2);
+    await expect(review.locator('[data-review-item="variantDescriptions.estandar"]')).toBeChecked();
+    await expect(review.locator('[data-review-item="features.0"]')).toBeChecked();
+    await expect(review.locator('[data-review-intro]')).toBeFocused();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    const results = await new AxeBuilder({ page }).include('dialog').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await review.locator('[data-review-item="features.0"]').uncheck();
+    await review.locator('[data-review-apply]').click();
+    await expect(dialog).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(1);
+    const body = patches[0]!.body as { specs: Product['specs']; texts: ProductTexts };
+    expect(Object.keys(body).sort()).toEqual(['sha', 'specs', 'texts', 'variantSpecs']);
+    expect(body.specs.powerW).toBe(400);
+    expect(body.specs.features).toEqual(['Motor de 350 W', 'Alarma']);
+    expect(body.texts.variantDescriptions).toEqual({ estandar: '400 W · 48V 12Ah', premium: '500 W · 48V 20Ah' });
+  });
+
+  test('"Revisa los textos" usa las características nuevas de cada versión y las devuelve a variantSpecs; sin textos marcados no envía texts (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-spec="premium.powerW"]').fill('600');
+    await dialog.locator('[data-spec="premium.features"]').fill('Motor de 500 W\nFrenos de disco');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    const review = dialog.locator('[data-admin-review]');
+    await expect(review).toContainText('Potencia: 500 W → 600 W');
+    await expect(review.locator('[data-review-item]')).toHaveCount(2);
+    await expect(review.locator('[data-review-item="variantFeatures.premium.0"]')).toBeChecked();
+    await expect(review).toContainText('Característica 1 de Premium');
+    await review.locator('[data-review-item="variantDescriptions.premium"]').uncheck();
+    await review.locator('[data-review-apply]').click();
+    await expect(dialog).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(1);
+    const body = patches[0]!.body as { specs: Product['specs']; variantSpecs: Record<string, { powerW?: number; features?: string[] } | null> };
+    expect(Object.keys(body).sort()).toEqual(['sha', 'specs', 'variantSpecs']);
+    expect(body.specs.powerW).toBe(350);
+    expect(body.variantSpecs.premium).toMatchObject({ powerW: 600, features: ['Motor de 600 W', 'Frenos de disco'] });
+    expect(body.variantSpecs.estandar).toBeNull();
+  });
+
+  test('"Volver" desde "Revisa los textos" vuelve al formulario sin guardar (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-spec="powerW"]').fill('400');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(dialog.locator('[data-spec="powerW"]')).toHaveValue('400');
+    await expect(dialog.getByRole('button', { name: 'Guardar especificaciones' })).toBeFocused();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });
 
   test('textos de una moto: el editor cambia descripción, destacados y SEO; viaja solo { sha, texts } (ADR-040)', async ({ page }) => {

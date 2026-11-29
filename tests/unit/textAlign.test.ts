@@ -1,6 +1,6 @@
 // tests/unit/textAlign.test.ts
 import { describe, it, expect } from 'vitest';
-import { applyMentions, applyValueChanges, diffParts, docOf, findMentions, productWithSpecs, valueChanges } from '../../src/domain/textAlign';
+import { applyMentions, applyValueChanges, diffParts, docOf, findMentions, overrideFeatures, productWithSpecs, reviewedSpecsBody, specsReviewDoc, valueChanges, type SpecsBody } from '../../src/domain/textAlign';
 import { pen } from '../../src/domain/money';
 import type { Product } from '../../src/domain/types';
 import { baseSpecs, makeProduct, premiumVariant, variant } from './fixtures';
@@ -259,5 +259,60 @@ describe('valores que otra versión mantiene', () => {
     const c = valueChanges(p, after);
     expect(c).toEqual([]);
     expect(applyValueChanges('Desde S/ 1,200', c)).toBe('Desde S/ 1,200');
+  });
+});
+
+describe('"Revisa los textos" al guardar especificaciones', () => {
+  it('overrideFeatures: solo las versiones cuyo override nuevo trae features (null o sin features no cuentan)', () => {
+    expect(overrideFeatures({ estandar: null, premium: { powerW: 500, features: ['Motor de 500 W'] }, plus: { powerW: 600 } })).toEqual({ premium: ['Motor de 500 W'] });
+    expect(overrideFeatures({})).toEqual({});
+  });
+
+  it('specsReviewDoc usa las características que se van a enviar, no las de la ficha antigua', () => {
+    const p = makeProduct({ variants: [variant(), premiumVariant({ specsOverride: { powerW: 500, features: ['Antigua de 500 W'] } })] });
+    const doc = specsReviewDoc(p, { specs: { ...p.specs, features: ['Nueva'] }, variantSpecs: { estandar: { features: ['Propia de 350 W'] }, premium: null } });
+    expect(doc.features).toEqual(['Nueva']);
+    expect(doc.variantFeatures).toEqual({ estandar: ['Propia de 350 W'] });
+    expect(doc.texts.variantDescriptions).toEqual({ estandar: '350 W · 48V 12Ah', premium: '500 W · 48V 20Ah' });
+  });
+
+  const setup = () => {
+    const p = makeProduct({ variants: [variant(), premiumVariant()] });
+    const body: SpecsBody = {
+      specs: { ...p.specs, powerW: 400, features: ['Motor de 350 W', 'Alarma'] },
+      variantSpecs: { estandar: { features: ['Freno de 350 W'] }, premium: { ...p.variants[1]!.specsOverride! } },
+    };
+    const mentions = findMentions(specsReviewDoc(p, body), valueChanges(p, productWithSpecs(p, body.specs, body.variantSpecs)), names(p));
+    return { p, body, mentions };
+  };
+
+  it('reviewedSpecsBody devuelve las características marcadas a specs y a cada versión que ya las tenía', () => {
+    const { p, body, mentions } = setup();
+    expect(mentions.map((m) => m.id)).toEqual(['variantDescriptions.estandar', 'features.0', 'variantFeatures.estandar.0']);
+    const out = reviewedSpecsBody(p, body, mentions, new Set(mentions.map((m) => m.id)));
+    expect(out.specs.features).toEqual(['Motor de 400 W', 'Alarma']);
+    expect(out.specs.powerW).toBe(400);
+    expect(out.variantSpecs).toEqual({ estandar: { features: ['Freno de 400 W'] }, premium: body.variantSpecs.premium });
+    expect(out.texts?.variantDescriptions).toEqual({ estandar: '400 W · 48V 12Ah', premium: '500 W · 48V 20Ah' });
+    // No muta el cuerpo original
+    expect(body.specs.features).toEqual(['Motor de 350 W', 'Alarma']);
+    expect(body.variantSpecs.estandar).toEqual({ features: ['Freno de 350 W'] });
+  });
+
+  it('reviewedSpecsBody sin textos marcados (solo características) no envía texts', () => {
+    const { p, body, mentions } = setup();
+    const out = reviewedSpecsBody(p, body, mentions, new Set(['features.0', 'variantFeatures.estandar.0']));
+    expect(Object.keys(out).sort()).toEqual(['specs', 'variantSpecs']);
+    expect(out.specs.features).toEqual(['Motor de 400 W', 'Alarma']);
+    expect(out.variantSpecs.estandar).toEqual({ features: ['Freno de 400 W'] });
+  });
+
+  it('reviewedSpecsBody no añade features a versiones sin override o con override null', () => {
+    const p = makeProduct({ variants: [variant(), premiumVariant()] });
+    const body: SpecsBody = { specs: { ...p.specs, powerW: 400 }, variantSpecs: { estandar: null, premium: { powerW: 500 } } };
+    const mentions = findMentions(specsReviewDoc(p, body), valueChanges(p, productWithSpecs(p, body.specs, body.variantSpecs)), names(p));
+    const out = reviewedSpecsBody(p, body, mentions, new Set(mentions.map((m) => m.id)));
+    expect(out.variantSpecs).toEqual({ estandar: null, premium: { powerW: 500 } });
+    expect(out.texts?.variantDescriptions.estandar).toBe('400 W · 48V 12Ah');
   });
 });
