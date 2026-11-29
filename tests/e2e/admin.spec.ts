@@ -1423,6 +1423,164 @@ test.describe('Panel de administración', () => {
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });
 
+  /** El título para Google pasa a decir el precio Estándar (S/ 1,200): un cambio de ese precio lo menciona */
+  async function seoWithPrice(page: Page) {
+    await page.locator('[data-admin-texts-open="aguila-test"]').click();
+    const texts = page.getByRole('dialog');
+    await texts.locator('[data-text="seo.title"]').fill('Águila Test | S/ 1,200');
+    await texts.getByRole('button', { name: 'Guardar textos' }).click();
+    await expect(texts).toBeHidden();
+  }
+
+  test('un precio que sale en los textos abre "Revisa los textos"; "Guardar solo el dato" envía solo el precio (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    await expect(dialog).toContainText('Precio Estándar: S/ 1,200 → S/ 1,300');
+    await expect(dialog.locator('[data-review-item]')).toHaveCount(1);
+    await expect(dialog.locator('[data-review-item="seo.title"]')).toBeChecked();
+    await expect(dialog.locator('[data-review-intro]')).toBeFocused();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // solo el de los textos
+    await dialog.locator('[data-review-only]').click();
+    await expect(dialog).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    // El sha del guardado de los textos: la cola por ficha sigue encadenando escrituras
+    expect(patches[1]!.body).toEqual({ sha: 'sha-aguila-1-new', prices: { estandar: 130000 } });
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).toContainText('S/ 1,300');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  test('con "Guardar con los textos marcados" el precio y el SEO viajan juntos (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    await page.getByRole('dialog').locator('[data-review-apply]').click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    const last = patches[1]!.body as { prices: unknown; texts: ProductTexts };
+    expect(Object.keys(last).sort()).toEqual(['prices', 'sha', 'texts']);
+    expect(last.prices).toEqual({ estandar: 130000 });
+    expect(last.texts.seo.title).toBe('Águila Test | S/ 1,300');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).toContainText('S/ 1,300');
+    // Tras guardar, el foco vuelve al importe (la fila de Guardar/Cancelar ha desaparecido)
+    await expect(page.locator('[data-price-input="aguila-test:estandar"]')).toBeFocused();
+    // Segundo precio seguido: ya no hay nada que revisar (Premium no sale en los textos) y usa el sha del combinado
+    await page.locator('[data-price-input="aguila-test:premium"]').fill('1600');
+    await page.locator('[data-price-save="aguila-test:premium"]').click();
+    await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(3);
+    expect(calls.filter((c) => c.method === 'PATCH')[2]!.body).toEqual({ sha: 'sha-aguila-1-new-new', prices: { premium: 160000 } });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('una característica de una versión que dice el precio viaja en variantSpecs, solo de esa versión y sin texts (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const specs = page.getByRole('dialog');
+    await specs.locator('[data-spec="premium.features"]').fill('Premium por S/ 1,500\nFrenos de disco');
+    await specs.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    await expect(specs).toBeHidden();
+    await page.locator('[data-price-input="aguila-test:premium"]').fill('1600');
+    await page.locator('[data-price-save="aguila-test:premium"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('[data-review-item]')).toHaveCount(1);
+    await expect(dialog.locator('[data-review-item="variantFeatures.premium.0"]')).toBeChecked();
+    await expect(dialog).toContainText('Característica 1 de Premium');
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    const body = patches[1]!.body as { variantSpecs: Record<string, { powerW?: number; features?: string[] }> };
+    expect(Object.keys(body).sort()).toEqual(['prices', 'sha', 'variantSpecs']);
+    expect(body).toMatchObject({ sha: 'sha-aguila-1-new', prices: { premium: 160000 } });
+    // Solo Premium, con el resto de su override intacto
+    expect(Object.keys(body.variantSpecs)).toEqual(['premium']);
+    expect(body.variantSpecs.premium).toMatchObject({ powerW: 500, rangeKm: 50, features: ['Premium por S/ 1,600', 'Frenos de disco'] });
+  });
+
+  test('"Volver", Escape o ✕ en "Revisa los textos" dejan el precio escrito sin guardar y el foco en "Guardar" (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    const input = page.locator('[data-price-input="aguila-test:estandar"]');
+    const save = page.locator('[data-price-save="aguila-test:estandar"]');
+    const cell = page.locator('[data-price-cell="aguila-test:estandar"]');
+    const dialog = page.getByRole('dialog');
+    await input.fill('1300');
+    for (const close of [() => dialog.getByRole('button', { name: 'Volver' }).click(), () => page.keyboard.press('Escape'), () => dialog.getByRole('button', { name: 'Cerrar' }).click()]) {
+      await save.click();
+      await expect(dialog.locator('[data-admin-review]')).toBeVisible();
+      await close();
+      await expect(dialog).toHaveCount(0);
+      await expect(save).toBeFocused();
+      await expect(input).toHaveValue('1300');
+      await expect(cell).not.toHaveAttribute('aria-busy', 'true');
+      await expect(save).toHaveText('Guardar');
+    }
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // solo el de los textos
+  });
+
+  test('cerrar "Revisa los textos" con el guardado en marcha no deja la celda "guardando" aunque falle (ADR-040)', async ({ page }) => {
+    await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    await page.route('**/api/admin/products/aguila-test', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await new Promise((r) => setTimeout(r, 400));
+      return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ code: 'upstream', error: 'GitHub no responde' }) });
+    });
+    const input = page.locator('[data-price-input="aguila-test:estandar"]');
+    await input.fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog.locator('[data-review-apply]')).toHaveText('Guardando…');
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-admin-alert]')).toContainText('No se pudo guardar ahora mismo');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('[data-price-save="aguila-test:estandar"]')).toHaveText('Guardar');
+    await expect(input).toHaveValue('1300');
+  });
+
+  test('un 409 en "Revisa los textos" de un precio bloquea los botones; al volver la celda muestra el precio real (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    // Otro usuario guarda la ficha mientras tanto: los PATCH siguientes responden 409
+    let conflicts = 0;
+    await page.route('**/api/admin/products/aguila-test', (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      conflicts++;
+      return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'conflict', error: 'El fichero ha cambiado' }) });
+    });
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-review-apply]').click();
+    const errs = dialog.locator('[data-admin-review-errors]');
+    await expect(errs).toContainText('Alguien modificó esta ficha');
+    await expect(errs).toBeFocused();
+    await expect(dialog.locator('[data-review-apply]')).toHaveAttribute('aria-disabled', 'true');
+    await expect(dialog.locator('[data-review-only]')).toHaveAttribute('aria-disabled', 'true');
+    await dialog.locator('[data-review-only]').click({ force: true });
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-price-input="aguila-test:estandar"]')).toHaveValue('1200');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).not.toHaveAttribute('aria-busy', 'true');
+    // Un único intento del precio: el bloqueado no sale
+    expect(conflicts).toBe(1);
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // el de los textos
+  });
+
   test('textos de una moto: el editor cambia descripción, destacados y SEO; viaja solo { sha, texts } (ADR-040)', async ({ page }) => {
     const { calls } = await mockApi(page, { role: 'editor' });
     await openAdmin(page);

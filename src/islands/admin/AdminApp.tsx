@@ -131,7 +131,8 @@ export default function AdminApp() {
     }
   }, [api, notify]);
 
-  const latestSha = useCallback((kind: AdminKind, slug: string): string | undefined => (catalogRef.current ? findEntry(catalogRef.current, kind, slug)?.sha : undefined), []);
+  const latestEntry = useCallback((kind: AdminKind, slug: string) => (catalogRef.current ? findEntry(catalogRef.current, kind, slug) : undefined), []);
+  const latestSha = useCallback((kind: AdminKind, slug: string): string | undefined => latestEntry(kind, slug)?.sha, [latestEntry]);
 
   const handleError = useCallback(
     (err: unknown): string => {
@@ -223,8 +224,8 @@ export default function AdminApp() {
   );
 
   const ctx = useMemo<AdminCtx | null>(
-    () => (phase.kind === 'ready' ? { user: phase.user, catalog: phase.catalog, api, notify, applyWrite, applyDelete, announce, handleError, reload, reloadSeq, latestSha } : null),
-    [phase, api, notify, applyWrite, applyDelete, announce, handleError, reload, reloadSeq, latestSha],
+    () => (phase.kind === 'ready' ? { user: phase.user, catalog: phase.catalog, api, notify, applyWrite, applyDelete, announce, handleError, reload, reloadSeq, latestSha, latestEntry } : null),
+    [phase, api, notify, applyWrite, applyDelete, announce, handleError, reload, reloadSeq, latestSha, latestEntry],
   );
 
   const liveRegions = (

@@ -31,6 +31,8 @@ export interface AdminCtx {
    * sin esperar al re-render). Dos escrituras seguidas sobre la misma fila usan así el sha correcto.
    */
   latestSha(kind: AdminKind, slug: string): string | undefined;
+  /** Entrada más reciente conocida de una ficha (datos y sha), con la misma copia síncrona que `latestSha` */
+  latestEntry(kind: AdminKind, slug: string): CatalogEntry<Product | Part> | undefined;
 }
 
 export const AdminContext = createContext<AdminCtx | null>(null);
@@ -44,6 +46,8 @@ export function useAdmin(): AdminCtx {
 export const CONFLICT_MESSAGE = 'Alguien modificó esta ficha; se ha recargado';
 /** Editor de ficha tras un 409: su formulario parte de la versión antigua y no debe volver a guardarse */
 export const STALE_EDITOR_MESSAGE = 'Cierra el editor y vuelve a abrirlo para partir de la versión actual; después repite tus cambios.';
+/** "Revisa los textos" de un precio tras un 409: la tabla ya se ha recargado con la versión actual */
+export const STALE_REVIEW_MESSAGE = 'Pulsa «Volver»: la tabla ya muestra la versión actual de la ficha. Después repite el cambio de precio.';
 
 export const roleLabel: Record<AdminUser['role'], string> = { admin: 'Administrador', editor: 'Editor' };
 

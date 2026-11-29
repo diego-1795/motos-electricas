@@ -300,8 +300,55 @@ export function reviewedSpecsBody(p: Product, body: SpecsBody, mentions: Mention
     Object.entries(body.variantSpecs).map(([id, o]) => [id, o?.features && doc.variantFeatures[id] ? { ...o, features: doc.variantFeatures[id] } : o]),
   );
   const out: SpecsBody = { specs: { ...body.specs, features: doc.features }, variantSpecs };
-  const touchesTexts = mentions.some((m) => selected.has(m.id) && !m.id.startsWith('features.') && !m.id.startsWith('variantFeatures.'));
-  return touchesTexts ? { ...out, texts: doc.texts } : out;
+  return picked(mentions, selected).some(isTextMention) ? { ...out, texts: doc.texts } : out;
+}
+
+/** Menciones marcadas */
+const picked = (mentions: Mention[], selected: ReadonlySet<string>) => mentions.filter((m) => selected.has(m.id));
+/** Una mención de los textos de la moto (no de sus características, que viven en specs) */
+const isTextMention = (m: Mention) => !m.id.startsWith('features.') && !m.id.startsWith('variantFeatures.');
+const variantNames = (p: Product) => Object.fromEntries(p.variants.map((v) => [v.id, v.name]));
+
+/** PATCH de precios desde la tabla del panel */
+export interface PriceBody {
+  prices: Record<string, number>;
+}
+
+/** La ficha con unos precios nuevos (versión → céntimos) */
+export function productWithPrices(p: Product, prices: Record<string, number>): Product {
+  return { ...p, variants: p.variants.map((v) => (Object.hasOwn(prices, v.id) ? { ...v, price: { ...v.price, amount: prices[v.id]! } } : v)) };
+}
+
+/** Qué muestra "Revisa los textos" al guardar unos precios: el cambio en llano y las frases que dicen el precio antiguo */
+export function priceReview(p: Product, body: PriceBody): { changes: string[]; mentions: Mention[] } {
+  const changes = valueChanges(p, productWithPrices(p, body.prices));
+  return { changes: changes.map((c) => c.label), mentions: findMentions(docOf(p), changes, variantNames(p)) };
+}
+
+/**
+ * El PATCH de precios con las menciones marcadas aplicadas, todo en un commit: `texts` si se marcó algún texto,
+ * `specs` (la ficha actual con sus características nuevas) si se marcó alguna de la ficha, y `variantSpecs` solo con
+ * las versiones cuyas características se marcaron (su override actual con las características nuevas; el servidor
+ * deja intactas las versiones que no vienen).
+ */
+export function reviewedPriceBody(
+  p: Product,
+  body: PriceBody,
+  mentions: Mention[],
+  selected: ReadonlySet<string>,
+): PriceBody & { texts?: ProductTexts; specs?: Specs; variantSpecs?: Record<string, SpecsOverride> } {
+  const chosen = picked(mentions, selected);
+  const doc = applyMentions(docOf(p), mentions, selected);
+  const ids = new Set(chosen.flatMap((m) => (m.id.startsWith('variantFeatures.') ? [m.id.split('.')[1]!] : [])));
+  const variantSpecs = Object.fromEntries(
+    p.variants.flatMap((v) => (ids.has(v.id) && v.specsOverride && doc.variantFeatures[v.id] ? [[v.id, { ...v.specsOverride, features: doc.variantFeatures[v.id]! }]] : [])),
+  );
+  return {
+    ...body,
+    ...(chosen.some(isTextMention) ? { texts: doc.texts } : {}),
+    ...(chosen.some((m) => m.id.startsWith('features.')) ? { specs: { ...p.specs, features: doc.features } } : {}),
+    ...(Object.keys(variantSpecs).length ? { variantSpecs } : {}),
+  };
 }
 
 const DIGIT = /\p{N}/u;

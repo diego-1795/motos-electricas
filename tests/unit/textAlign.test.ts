@@ -1,6 +1,21 @@
 // tests/unit/textAlign.test.ts
 import { describe, it, expect } from 'vitest';
-import { applyMentions, applyValueChanges, diffParts, docOf, findMentions, overrideFeatures, productWithSpecs, reviewedSpecsBody, specsReviewDoc, valueChanges, type SpecsBody } from '../../src/domain/textAlign';
+import {
+  applyMentions,
+  applyValueChanges,
+  diffParts,
+  docOf,
+  findMentions,
+  overrideFeatures,
+  priceReview,
+  productWithPrices,
+  productWithSpecs,
+  reviewedPriceBody,
+  reviewedSpecsBody,
+  specsReviewDoc,
+  valueChanges,
+  type SpecsBody,
+} from '../../src/domain/textAlign';
 import { pen } from '../../src/domain/money';
 import type { Product } from '../../src/domain/types';
 import { baseSpecs, makeProduct, premiumVariant, variant } from './fixtures';
@@ -314,5 +329,67 @@ describe('"Revisa los textos" al guardar especificaciones', () => {
     const out = reviewedSpecsBody(p, body, mentions, new Set(mentions.map((m) => m.id)));
     expect(out.variantSpecs).toEqual({ estandar: null, premium: { powerW: 500 } });
     expect(out.texts?.variantDescriptions.estandar).toBe('400 W · 48V 12Ah');
+  });
+});
+
+describe('Revisa los textos al cambiar un precio en la tabla', () => {
+  /** Estándar S/ 1,200 y Premium S/ 1,500; el precio sale en el SEO, en una característica de la ficha y en otra de Premium */
+  const priced = (): Product =>
+    makeProduct({
+      specs: baseSpecs({ features: ['Desde S/ 1,200', 'Alarma'] }),
+      variants: [variant(), premiumVariant({ specsOverride: { powerW: 500, rangeKm: 50, rangeMinKm: 40, features: ['Premium por S/1500', 'Frenos de disco'] } })],
+      seo: { title: 'Águila | S/ 1,200', description: 'Bicimoto eléctrica.' },
+    });
+
+  it('productWithPrices cambia solo el importe de las versiones indicadas y no muta la ficha', () => {
+    const p = priced();
+    const out = productWithPrices(p, { estandar: 130000 });
+    expect(out.variants.map((v) => v.price.amount)).toEqual([130000, 150000]);
+    expect(p.variants[0]!.price.amount).toBe(120000);
+  });
+
+  it('priceReview: el cambio en llano y las frases que dicen el precio antiguo', () => {
+    const r = priceReview(priced(), { prices: { estandar: 130000 } });
+    expect(r.changes).toEqual(['Precio Estándar: S/ 1,200 → S/ 1,300']);
+    expect(r.mentions.map((m) => m.id)).toEqual(['seo.title', 'features.0']);
+    expect(r.mentions[0]!.after).toBe('Águila | S/ 1,300');
+  });
+
+  it('priceReview: sin menciones del precio antiguo → nada que revisar', () => {
+    const p = makeProduct({ variants: [variant(), premiumVariant()] });
+    expect(priceReview(p, { prices: { estandar: 130000 } }).mentions).toEqual([]);
+  });
+
+  it('reviewedPriceBody: un texto marcado añade texts; una característica de la ficha, specs con la ficha actual', () => {
+    const p = priced();
+    const body = { prices: { estandar: 130000 } };
+    const { mentions } = priceReview(p, body);
+    const out = reviewedPriceBody(p, body, mentions, new Set(mentions.map((m) => m.id)));
+    expect(Object.keys(out).sort()).toEqual(['prices', 'specs', 'texts']);
+    expect(out.prices).toEqual({ estandar: 130000 });
+    expect(out.texts!.seo.title).toBe('Águila | S/ 1,300');
+    expect(out.specs).toEqual({ ...p.specs, features: ['Desde S/ 1,300', 'Alarma'] });
+    // No muta la ficha ni el cuerpo
+    expect(p.specs.features).toEqual(['Desde S/ 1,200', 'Alarma']);
+    expect(body).toEqual({ prices: { estandar: 130000 } });
+  });
+
+  it('reviewedPriceBody: solo lo marcado; nada marcado → solo el precio', () => {
+    const p = priced();
+    const body = { prices: { estandar: 130000 } };
+    const { mentions } = priceReview(p, body);
+    expect(Object.keys(reviewedPriceBody(p, body, mentions, new Set(['seo.title']))).sort()).toEqual(['prices', 'texts']);
+    expect(Object.keys(reviewedPriceBody(p, body, mentions, new Set(['features.0']))).sort()).toEqual(['prices', 'specs']);
+    expect(reviewedPriceBody(p, body, mentions, new Set())).toEqual(body);
+  });
+
+  it('reviewedPriceBody: una característica de una versión viaja en variantSpecs, con el resto de su override y solo esa versión', () => {
+    const p = priced();
+    const body = { prices: { premium: 160000 } };
+    const { mentions } = priceReview(p, body);
+    expect(mentions.map((m) => m.id)).toEqual(['variantFeatures.premium.0']);
+    const out = reviewedPriceBody(p, body, mentions, new Set(mentions.map((m) => m.id)));
+    expect(Object.keys(out).sort()).toEqual(['prices', 'variantSpecs']);
+    expect(out.variantSpecs).toEqual({ premium: { powerW: 500, rangeKm: 50, rangeMinKm: 40, features: ['Premium por S/1,600', 'Frenos de disco'] } });
   });
 });
