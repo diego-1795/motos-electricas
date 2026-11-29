@@ -2,7 +2,7 @@
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { Product } from '../../domain/types';
-import { DESCRIPTION_MAX, descriptionLength } from '../../domain/blogRules';
+import { DESCRIPTION_MAX, descriptionLength, type DescriptionLength } from '../../domain/blogRules';
 import { SEO_TITLE_IDEAL, TEXT_LIMITS, textsErrors, textsFromForm, textsToForm, type TextsForm } from '../../domain/textsEdit';
 import { useAdmin } from './context';
 import Modal from './Modal';
@@ -33,7 +33,7 @@ function move<T>(list: T[], i: number, d: -1 | 1): T[] {
 }
 
 /** Contador bajo un campo: orienta, no bloquea (como el del blog, ADR-037) */
-type Counter = { status: string; testId: string; children: ComponentChildren };
+type Counter = { status: DescriptionLength['status']; testId: string; children: ComponentChildren };
 /** Opciones de un campo: obligatorio, ayuda y contador (ambos fuera del <label>, enlazados con aria-describedby) */
 type FieldOpts = { required?: boolean; hint?: string; counter?: Counter };
 
@@ -49,12 +49,12 @@ function TextsEditor({ product, onClose }: { product: Product; onClose: () => vo
   // Foco tras subir, bajar, quitar o añadir un bloque: los bloques se pintan por posición, así que el botón pulsado
   // se queda en la posición antigua; se enfoca el control que corresponde una vez pintado el cambio.
   const pendingFocus = useRef<string | null>(null);
+  // El efecto corre con el DOM ya actualizado: se enfoca directamente (un rAF cancelado por otro render perdería el foco)
   useEffect(() => {
     const selector = pendingFocus.current;
     if (!selector) return;
     pendingFocus.current = null;
-    const raf = requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>(selector)?.focus());
-    return () => cancelAnimationFrame(raf);
+    formRef.current?.querySelector<HTMLElement>(selector)?.focus();
   });
 
   const set = <K extends keyof TextsForm>(k: K, v: TextsForm[K]) => setForm((f) => ({ ...f, [k]: v }));

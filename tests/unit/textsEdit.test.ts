@@ -54,6 +54,9 @@ describe('textsEdit (ADR-040)', () => {
     const t = textsOf(p);
     expect(textsErrors({ ...t, technology: [{ title: '', text: ' ' }, { title: '', text: 'x' }] }, names(p))).toEqual(['Título del bloque 2: es obligatorio']);
     expect(textsErrors({ ...t, faqs: [{ question: '', answer: '' }, { question: '', answer: '' }, { question: '¿Y?', answer: '' }] }, names(p))).toEqual(['Respuesta 3: es obligatorio']);
+    expect(textsErrors({ ...t, highlights: ['Uno', '', 'x'.repeat(TEXT_LIMITS.highlight + 1)] }, names(p))).toEqual([
+      `Puntos destacados, línea 3: máximo ${TEXT_LIMITS.highlight} caracteres`,
+    ]);
   });
 
   it('parseTexts rechaza formas incorrectas y versiones desconocidas', () => {

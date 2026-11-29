@@ -142,9 +142,11 @@ export function textsErrors(t: ProductTexts, variantNames: Record<string, string
   req(t.claim, 'Claim', L.claim);
   req(t.description, 'Descripción', L.description, true);
   for (const [id, d] of Object.entries(t.variantDescriptions)) opt(d, `Descripción corta de ${variantNames[id] ?? id}`, L.variantDescription);
-  const highlights = t.highlights.filter((h) => h.trim());
-  if (highlights.length > L.highlights) e.push(`Puntos destacados: máximo ${L.highlights}`);
-  highlights.forEach((h, i) => opt(h, `Destacado ${i + 1}`, L.highlight));
+  // Destacados: uno por línea del cuadro "Puntos destacados"; el error dice la línea que se ve (las vacías cuentan)
+  if (t.highlights.filter((h) => h.trim()).length > L.highlights) e.push(`Puntos destacados: máximo ${L.highlights}`);
+  t.highlights.forEach((h, i) => {
+    if (h.trim()) opt(h, `Puntos destacados, línea ${i + 1}`, L.highlight);
+  });
   // Bloques y preguntas: se numeran con su posición en el formulario (los vacíos se ignoran pero cuentan)
   // y con la misma etiqueta que la pantalla, para que el error señale el campo que se ve
   if (t.technology.filter((x) => x.title.trim() || x.text.trim()).length > L.technology) e.push(`Tecnología: máximo ${L.technology} bloques`);
