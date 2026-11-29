@@ -107,3 +107,140 @@ describe('diffParts', () => {
     expect(diffParts('Motor de 800 W.', 'Motor de 1,000 W.')).toEqual({ prefix: 'Motor de ', removed: '800', added: '1,000', suffix: ' W.' });
   });
 });
+
+describe('valueChanges por versión (revisión)', () => {
+  it('si todas las versiones sobrescriben la potencia, cambiar la de la ficha no propone nada', () => {
+    const p = makeProduct({ variants: [variant({ specsOverride: { powerW: 600 } }), premiumVariant({ specsOverride: { powerW: 800 } })] });
+    expect(valueChanges(p, productWithSpecs(p, { ...p.specs, powerW: 400 }, {}))).toEqual([]);
+  });
+
+  it('ficha 350 → 450 con Estándar sobrescrita a 400: propone "400 W", que es lo que se ve', () => {
+    const p = makeProduct({ variants: [variant(), premiumVariant()] });
+    const c = valueChanges(p, productWithSpecs(p, { ...p.specs, powerW: 450 }, { estandar: { powerW: 400 } }));
+    expect(c.map((x) => x.label)).toEqual(['Potencia: 350 W → 400 W']);
+    expect(applyValueChanges('Motor de 350 W', c)).toBe('Motor de 400 W');
+  });
+
+  it('ambiguo (Estándar 350 → 400 y Premium 350 → 500): no propone nada', () => {
+    const p = makeProduct({ variants: [variant(), premiumVariant({ specsOverride: undefined })] });
+    const c = valueChanges(p, productWithSpecs(p, p.specs, { estandar: { powerW: 400 }, premium: { powerW: 500 } }));
+    expect(c).toEqual([]);
+    expect(applyValueChanges('Motor de 350 W', c)).toBe('Motor de 350 W');
+  });
+});
+
+describe('características propias de cada versión', () => {
+  it('Premium con features propias: 500 → 600 W detecta y aplica su frase', () => {
+    const premium = premiumVariant({ specsOverride: { powerW: 500, features: ['Motor sin escobillas con potencia de 500 W'] } });
+    const p = makeProduct({ variants: [variant(), premium] });
+    const doc = docOf(p);
+    expect(doc.variantFeatures).toEqual({ premium: ['Motor sin escobillas con potencia de 500 W'] });
+    const after = productWithSpecs(p, p.specs, { premium: { ...premium.specsOverride!, powerW: 600 } });
+    const m = findMentions(doc, valueChanges(p, after), names(p));
+    const vf = m.find((x) => x.id === 'variantFeatures.premium.0');
+    expect(vf).toEqual({ id: 'variantFeatures.premium.0', label: 'Característica 1 de Premium', before: 'Motor sin escobillas con potencia de 500 W', after: 'Motor sin escobillas con potencia de 600 W' });
+    const out = applyMentions(doc, m, new Set(['variantFeatures.premium.0']));
+    expect(out.variantFeatures.premium).toEqual(['Motor sin escobillas con potencia de 600 W']);
+    expect(doc.variantFeatures.premium).toEqual(['Motor sin escobillas con potencia de 500 W']); // no muta
+  });
+
+  it('docOf acepta las características de cada versión como tercer parámetro', () => {
+    const p = makeProduct();
+    expect(docOf(p).variantFeatures).toEqual({});
+    expect(docOf(p, ['a'], { estandar: ['b'] })).toMatchObject({ features: ['a'], variantFeatures: { estandar: ['b'] } });
+  });
+});
+
+describe('más formas de escribir los valores', () => {
+  it('autonomía: "entre X y Y km", "X a Y km" y guion largo', () => {
+    const p = makeProduct();
+    const c = valueChanges(p, productWithSpecs(p, { ...p.specs, rangeKm: 40, rangeMinKm: 35 }, {}));
+    expect(applyValueChanges('entre 30 y 35 km; de 30 a 35 km; 30–35 km', c)).toBe('entre 35 y 40 km; de 35 a 40 km; 35-40 km');
+  });
+
+  it('carga: "6-8h" sin espacio, y horas iguales como "8 horas" / "8 h"', () => {
+    const p = makeProduct();
+    const s = p.specs;
+    const c = valueChanges(p, productWithSpecs(p, { ...s, battery: { ...s.battery, chargeHours: [5, 7] } }, {}));
+    expect(applyValueChanges('carga en 6-8h', c)).toBe('carga en 5-7h');
+    const q = makeProduct({ specs: baseSpecs({ battery: { ...s.battery, chargeHours: [8, 8] } }) });
+    const c2 = valueChanges(q, productWithSpecs(q, { ...q.specs, battery: { ...q.specs.battery, chargeHours: [6, 6] } }, {}));
+    expect(c2.map((x) => x.label)).toEqual(['Carga: 8 h → 6 h']);
+    expect(applyValueChanges('8 horas, 8 h u 8h', c2)).toBe('6 horas, 6 h u 6h');
+  });
+
+  it('batería: voltaje y Ah sueltos cuando cambian; el par completo sigue ganando', () => {
+    const p = makeProduct();
+    const s = p.specs;
+    const onlyV = valueChanges(p, productWithSpecs(p, { ...s, battery: { ...s.battery, voltage: 60 } }, {}));
+    expect(applyValueChanges('batería de 48V, de 48 V y 48V 12Ah', onlyV)).toBe('batería de 60V, de 60 V y 60V 12Ah');
+    expect(applyValueChanges('12Ah', onlyV)).toBe('12Ah');
+    const onlyAh = valueChanges(p, productWithSpecs(p, { ...s, battery: { ...s.battery, capacityAh: 20 } }, {}));
+    expect(applyValueChanges('12Ah, 12 Ah y 48V', onlyAh)).toBe('20Ah, 20 Ah y 48V');
+    const both = valueChanges(p, productWithSpecs(p, { ...s, battery: { ...s.battery, voltage: 60, capacityAh: 20 } }, {}));
+    expect(applyValueChanges('48 V 12 Ah', both)).toBe('60 V 20 Ah');
+  });
+
+  it('precio con céntimos: "S/ 2,799.50" pasa al precio nuevo', () => {
+    const p = makeProduct({ variants: [variant({ price: pen(279950) })] });
+    const after = { ...p, variants: p.variants.map((v) => ({ ...v, price: pen(280000) })) };
+    const c = valueChanges(p, after);
+    expect(c.map((x) => x.label)).toEqual(['Precio Estándar: S/ 2,799.50 → S/ 2,800']);
+    expect(applyValueChanges('Desde S/ 2,799.50 o S/2,799.50', c)).toBe('Desde S/ 2,800 o S/2,800');
+  });
+
+  it('kWh con coma decimal mantiene la coma', () => {
+    const p = makeProduct({ specs: baseSpecs({ battery: { ...baseSpecs().battery, capacityKwh: 1.2 } }) });
+    const c = valueChanges(p, productWithSpecs(p, { ...p.specs, battery: { ...p.specs.battery, capacityKwh: 1.44 } }, {}));
+    expect(applyValueChanges('1,2 kWh o 1.2 kWh', c)).toBe('1,44 kWh o 1.44 kWh');
+  });
+
+  it('velocidad: "25 km/h" cambia y "25 km" no', () => {
+    const p = makeProduct();
+    const c = valueChanges(p, productWithSpecs(p, { ...p.specs, topSpeedKmh: 30 }, {}));
+    expect(applyValueChanges('25 km/h, 25km/h y 25 km', c)).toBe('30 km/h, 30km/h y 25 km');
+  });
+});
+
+describe('applyMentions en todas las ramas', () => {
+  it('subtítulo, descripción corta, tecnología, preguntas y SEO', () => {
+    const p = makeProduct({
+      subtitle: 'Bicimoto de 350 W',
+      technology: [{ title: 'Motor 350 W', text: 'Brushless de 350 W.' }],
+      faqs: [{ question: '¿Tiene 350 W?', answer: 'Sí, 350 W.' }],
+      seo: { title: 'Bicimoto 350 W', description: 'Motor de 350 W.' },
+    });
+    const after = productWithSpecs(p, { ...p.specs, powerW: 500 }, {});
+    const doc = docOf(p);
+    const m = findMentions(doc, valueChanges(p, after), names(p));
+    const ids = ['subtitle', 'variantDescriptions.estandar', 'technology.0.title', 'technology.0.text', 'faqs.0.question', 'faqs.0.answer', 'seo.title', 'seo.description'];
+    expect(m.map((x) => x.id)).toEqual(ids);
+    const out = applyMentions(doc, m, new Set(ids));
+    expect(out.texts.subtitle).toBe('Bicimoto de 500 W');
+    expect(out.texts.variantDescriptions.estandar).toBe('500 W · 48V 12Ah');
+    expect(out.texts.technology[0]).toEqual({ title: 'Motor 500 W', text: 'Brushless de 500 W.' });
+    expect(out.texts.faqs[0]).toEqual({ question: '¿Tiene 500 W?', answer: 'Sí, 500 W.' });
+    expect(out.texts.seo).toEqual({ title: 'Bicimoto 500 W', description: 'Motor de 500 W.' });
+  });
+});
+
+describe('diffParts (más casos)', () => {
+  it('número que crece', () => {
+    expect(diffParts('Motor de 800 W', 'Motor de 1800 W')).toEqual({ prefix: 'Motor de ', removed: '800', added: '1800', suffix: ' W' });
+  });
+  it('cambio al principio', () => {
+    expect(diffParts('800 W de potencia', '1,000 W de potencia')).toEqual({ prefix: '', removed: '800', added: '1,000', suffix: ' W de potencia' });
+  });
+  it('cambio al final', () => {
+    expect(diffParts('Potencia de 800', 'Potencia de 900')).toEqual({ prefix: 'Potencia de ', removed: '800', added: '900', suffix: '' });
+  });
+  it('textos idénticos', () => {
+    expect(diffParts('igual', 'igual')).toEqual({ prefix: 'igual', removed: '', added: '', suffix: '' });
+  });
+  it('no corta un par surrogate (mismo alto, distinto bajo)', () => {
+    expect(diffParts('Moto 🛵 ya', 'Moto 🛴 ya')).toEqual({ prefix: 'Moto ', removed: '🛵', added: '🛴', suffix: ' ya' });
+  });
+  it('no corta un par surrogate (distinto alto, mismo bajo)', () => {
+    expect(diffParts('a \u{1F6F5} b', 'a \u{1F2F5} b')).toEqual({ prefix: 'a ', removed: '\u{1F6F5}', added: '\u{1F2F5}', suffix: ' b' });
+  });
+});
