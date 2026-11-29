@@ -115,6 +115,11 @@ describe('labels', () => {
     expect(warrantyLabel(baseSpecs({ warrantyMonths: 6, batteryWarrantyMonths: 6 }))).toBe('6 meses (motor y batería)');
     expect(warrantyLabel(baseSpecs({ warrantyMonths: 12, batteryWarrantyMonths: 6 }))).toBe('12 meses (batería: 6 meses)');
   });
+  it('powerLabel siempre en W con separador de miles es-PE (como los textos del panel)', () => {
+    expect(norm(powerLabel(350))).toBe('350 W');
+    expect(norm(powerLabel(1000))).toBe('1,000 W');
+    expect(norm(powerLabel(1500))).toBe('1,500 W');
+  });
   it('kw formatea con punto decimal es-PE y máx 1 decimal', () => {
     expect(norm(kw(5000))).toBe('5 kW');
     expect(norm(kw(2500))).toBe('2.5 kW');
@@ -141,13 +146,10 @@ describe('labels', () => {
     expect(rangeLabel(effectiveSpecs(prod, prod.variants[1]))).toBe('40-50 km');
     expect(rangeLabel(effectiveSpecs(prod, prod.variants[0]))).toBe('30-35 km');
   });
-  it('powerLabel: W por debajo de 1 kW, kW a partir de 1000 W', () => {
-    expect(powerLabel(350)).toBe('350 W');
+  it('powerLabel: siempre en W, también a partir de 1000 W (ADR-038)', () => {
     expect(powerLabel(500)).toBe('500 W');
     expect(powerLabel(999)).toBe('999 W');
-    expect(norm(powerLabel(1000))).toBe('1 kW');
-    expect(norm(powerLabel(1500))).toBe('1.5 kW');
-    expect(norm(powerLabel(5000))).toBe('5 kW');
+    expect(norm(powerLabel(5000))).toBe('5,000 W');
   });
 });
 

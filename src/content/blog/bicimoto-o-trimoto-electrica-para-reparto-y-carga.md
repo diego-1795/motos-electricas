@@ -33,7 +33,7 @@ Si prefieres un diseño más urbano con las mismas prestaciones, la [Golden Eagl
 
 ## Titan Rhino: la trimoto para mover volumen
 
-La [Titan Rhino](/trimotos/titan-rhino) (S/ 2,700) es otra categoría. Tres ruedas, **motor de 800 W** con controlador de 12 tubos, batería Chilwee 60V 20Ah y **250 kg de carga máxima**. Mantiene los 25 km/h de velocidad máxima, pero está hecha para el peso, no para la agilidad.
+La [Titan Rhino](/trimotos/titan-rhino) (S/ 2,800) es otra categoría. Tres ruedas, **motor de 1,000 W** con controlador de 12 tubos, batería Chilwee 60V 20Ah y **250 kg de carga máxima**. Mantiene los 25 km/h de velocidad máxima, pero está hecha para el peso, no para la agilidad.
 
 - **Para quién:** abarrotes, agua y bebidas, gas doméstico, recojo de mercadería en el mercado, mantenimiento y servicios con herramientas, reparto en galpones, mercados y zonas industriales.
 - **Autonomía:** 35-40 km por carga, con carga completa en 6-8 horas.
@@ -45,14 +45,14 @@ La [Titan Rhino](/trimotos/titan-rhino) (S/ 2,700) es otra categoría. Tres rued
 | Criterio | Royal Tiger (Premium) | Titan Rhino |
 |---|---|---|
 | Tipo | Bicimoto, 2 ruedas | Trimoto de carga, 3 ruedas |
-| Motor | 500 W | 800 W |
+| Motor | 500 W | 1,000 W |
 | Batería | Chilwee 48V 20Ah (0.96 kWh) | Chilwee 60V 20Ah (1.2 kWh) |
 | Autonomía | 40-50 km | 35-40 km |
 | Carga máxima | 150 kg | 250 kg |
 | Asientos | 2 | 1 |
 | Modo reversa | No | Sí |
 | Velocidad máxima | 25 km/h | 25 km/h |
-| Precio | Desde S/ 1,400 | S/ 2,700 |
+| Precio | Desde S/ 1,400 | S/ 2,800 |
 | Ideal para | Delivery de apps y paquetes ligeros | Abarrotes, bebidas, gas, mercadería voluminosa |
 
 ¿Dudas entre las dos? Ponlas frente a frente con sus fichas completas en [el comparador](/comparar).
@@ -65,4 +65,4 @@ La [Titan Rhino](/trimotos/titan-rhino) (S/ 2,700) es otra categoría. Tres rued
 
 ## Conclusión
 
-Si repartes pedidos ligeros y necesitas agilidad, la Royal Tiger Premium es la herramienta: dos ruedas, 150 kg y 40-50 km por menos de un sol de electricidad. Si mueves cajas, bidones o mercadería de mercado, la Titan Rhino es la única opción seria: 250 kg, 800 W y reversa. Cuéntanos tu ruta y tu carga habitual por WhatsApp y te preparamos la cotización con la cuenta de ahorro incluida, o empieza con [nuestro buscador guiado](/encuentra-tu-moto).
+Si repartes pedidos ligeros y necesitas agilidad, la Royal Tiger Premium es la herramienta: dos ruedas, 150 kg y 40-50 km por menos de un sol de electricidad. Si mueves cajas, bidones o mercadería de mercado, la Titan Rhino es la única opción seria: 250 kg, 1,000 W y reversa. Cuéntanos tu ruta y tu carga habitual por WhatsApp y te preparamos la cotización con la cuenta de ahorro incluida, o empieza con [nuestro buscador guiado](/encuentra-tu-moto).

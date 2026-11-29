@@ -30,7 +30,7 @@ test.describe('Catálogo /productos', () => {
     expect(parsePrice(await ge.locator('.pc__price strong').innerText())).toBe(1200);
     const titan = page.locator('[data-product-card="titan-rhino"]');
     await expect(titan.locator('.pc__tiers')).toHaveText('Estándar');
-    expect(parsePrice(await titan.locator('.pc__price strong').innerText())).toBe(2700);
+    expect(parsePrice(await titan.locator('.pc__price strong').innerText())).toBe(2800);
     await expect(page.locator('[data-item][data-slug="titan-rhino"]')).toHaveAttribute('data-tipo', 'trimotos');
   });
 
@@ -64,7 +64,7 @@ test.describe('Catálogo /productos', () => {
     const prices = await pricesOf(page);
     expect(prices).toEqual([...prices].sort((a, b) => a - b));
     expect(prices[0]).toBe(1200);
-    expect(prices[prices.length - 1]).toBe(2700);
+    expect(prices[prices.length - 1]).toBe(2800);
     // El precio visible coincide con el orden de las tarjetas
     const items = visibleItems(page);
     const first = parsePrice(await items.nth(0).locator('.pc__price strong').innerText());

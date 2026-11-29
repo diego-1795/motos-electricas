@@ -617,3 +617,13 @@ En el Excel, Royal Tiger (350 W S/ 1,800 / 500 W S/ 1,400), Vortex Kobra (S/ 1,5
 
 **Decisión.** Bajo la descripción del artículo, un contador "N/160 caracteres" con un aviso: vacía, un poco corta (menos de 120), buena longitud (120-160) o "Google cortará el final" (más de 160). Está en `descriptionLength` (`blogRules.ts`, puro, con test) y los umbrales son `DESCRIPTION_MIN` y `DESCRIPTION_MAX`. Solo orienta: no bloquea el guardado, porque la descripción también se usa en la lista del blog y a veces conviene otra longitud. No es `aria-live`, para no anunciar cada tecla; está enlazado al campo con `aria-describedby`.
 
+## ADR-038 — Lo que cambia en el panel se alinea con el código
+
+**Fecha:** 2026-11-29 · **Estado:** aceptada
+
+**Contexto.** El 2026-11-28 William (editor) cambió desde `/admin` la Titan Rhino: precio S/ 2,700 → S/ 2,800 y motor 800 W → 1,000 W. El panel solo toca los campos que expone; quedaron con los datos antiguos la descripción, la versión, lo destacado, la tecnología y el SEO de la ficha, la categoría Trimotos, dos FAQ técnicas, el artículo de comparativa y los tests que fijaban esos valores. La ficha técnica, además, mostraba "1 kW" mientras los textos decían "1,000 W".
+
+**Decisión.** Regla de Diego: todo cambio hecho por `/admin` se alinea con el código. Al traer commits del panel (`chore(catalog): … por <usuario>`) se buscan y corrigen los textos con los valores antiguos (ficha, categoría, FAQs, blog, SEO) y los tests que los fijan, en el mismo commit de alineación. `powerLabel` muestra la potencia siempre en W con separador es-PE ("1,000 W"), como se escribe en el panel y en los textos; `kw` queda disponible pero ya no se usa en la ficha.
+
+**Consecuencias.** La SKU `RD-TITANRHINO-800` no se cambia: es un identificador, no un texto visible. Los cables de freno "500 W - 800 W" siguen igual hasta que el cliente confirme si valen para el motor de 1,000 W.
+

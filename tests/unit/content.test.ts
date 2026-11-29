@@ -65,7 +65,7 @@ describe('catálogo real: productos', () => {
     }
     const tr = await p('titan-rhino');
     expect(tr.variants).toHaveLength(1);
-    expect(tr.variants[0]!.price.amount).toBe(270000);
+    expect(tr.variants[0]!.price.amount).toBe(280000);
   });
 
   it('cada producto tiene features, heroImage (solo catálogo RAIDEN: entra en el hero), un único isDefault como máximo y 25 km/h', async () => {

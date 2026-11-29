@@ -78,13 +78,13 @@ test.describe('SEO', () => {
     expect(schemas.some((s) => s['@type'] === 'FAQPage')).toBe(true);
   });
 
-  test('la trimoto Titan Rhino tiene un único precio S/ 2,700', async ({ page }) => {
+  test('la trimoto Titan Rhino tiene un único precio S/ 2,800', async ({ page }) => {
     await page.goto(TITAN);
     const product = (await jsonLd(page)).find((s) => s['@type'] === 'Product')!;
     expect(product.name).toBe('Titan Rhino');
     expect(product.offers.priceCurrency).toBe('PEN');
-    expect(product.offers.lowPrice).toBe('2700.00');
-    expect(product.offers.highPrice).toBe('2700.00');
+    expect(product.offers.lowPrice).toBe('2800.00');
+    expect(product.offers.highPrice).toBe('2800.00');
     expect(product.offers.offerCount).toBe(1);
   });
 

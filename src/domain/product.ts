@@ -99,9 +99,9 @@ export function rangeLabel(s: Specs): string {
   return s.rangeMinKm && s.rangeMinKm !== s.rangeKm ? `${s.rangeMinKm}-${s.rangeKm} km` : `${s.rangeKm} km`;
 }
 
-/** Potencia en W para bicimotos (<1 kW) y en kW para el resto */
+/** Potencia siempre en W con separador es-PE ("800 W", "1,000 W"), igual que los textos del catálogo (ADR-038) */
 export function powerLabel(powerW: number): string {
-  return powerW < 1000 ? `${powerW} W` : kw(powerW);
+  return `${powerW.toLocaleString('es-PE')} W`;
 }
 
 export function kw(powerW: number): string {

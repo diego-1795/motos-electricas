@@ -84,7 +84,7 @@ test.describe('Ficha técnica por versión', () => {
     await hydrated(page.locator('[data-configurator]'));
     await expect(page.locator('[data-spec-variant]')).toHaveCount(0);
     await expect(page.locator('[data-variant-name]')).toHaveCount(0);
-    await expect(page.locator('.spec-grid')).toContainText('800 W');
+    await expect(page.locator('.spec-grid')).toContainText('1,000 W');
   });
 
   // Petición del cliente (2026-11-04): "Asientos" en vez de "Plazas", sin fila de licencia y garantía de 6 meses en motor y batería

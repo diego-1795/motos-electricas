@@ -4,7 +4,7 @@
   "name": "Titan Rhino",
   "subtitle": "Trimoto eléctrica de carga",
   "claim": "Define la forma de moverte",
-  "description": "Titan Rhino representa fuerza, resistencia y capacidad, convirtiéndose en una aliada para los recorridos que exigen más: reparto, carga y trabajo diario. Trimoto eléctrica de 800 W con hasta 250 kg de carga, modo reversa y batería Chilwee 60V 20Ah, limitada a 25 km/h. Disponible en verde y rojo.",
+  "description": "Titan Rhino representa fuerza, resistencia y capacidad, convirtiéndose en una aliada para los recorridos que exigen más: reparto, carga y trabajo diario. Trimoto eléctrica de 1,000 W con hasta 250 kg de carga, modo reversa y batería Chilwee 60V 20Ah, limitada a 25 km/h. Disponible en verde y rojo.",
   "category": "trimotos",
   "brand": "Raiden",
   "images": [
@@ -95,7 +95,7 @@
       "id": "estandar",
       "name": "Estándar",
       "tier": "estandar",
-      "description": "800 W · 60V 20Ah (no extraíble)",
+      "description": "1,000 W · 60V 20Ah (no extraíble)",
       "price": {
         "amount": 280000,
         "currency": "PEN"
@@ -148,7 +148,7 @@
     "trabajo"
   ],
   "highlights": [
-    "Motor de 800 W con modo reversa",
+    "Motor de 1,000 W con modo reversa",
     "Hasta 250 kg de carga · 35-40 km por carga",
     "Tres ruedas: estabilidad para el trabajo",
     "Garantía 6 meses en batería y motor"
@@ -156,7 +156,7 @@
   "technology": [
     {
       "title": "Motor",
-      "text": "Motor sin escobillas de 800 W con controlador de 12 tubos SineWave: par suficiente para mover hasta 250 kg y modo reversa para maniobrar con carga en espacios estrechos."
+      "text": "Motor sin escobillas de 1,000 W con controlador de 12 tubos SineWave: par suficiente para mover hasta 250 kg y modo reversa para maniobrar con carga en espacios estrechos."
     },
     {
       "title": "Batería",
@@ -164,7 +164,7 @@
     },
     {
       "title": "Frenos",
-      "text": "Frenos de tambor delantero y trasero dimensionados para el peso de carga. Cables de freno para 800 W disponibles como repuesto original."
+      "text": "Frenos de tambor delantero y trasero dimensionados para el peso de carga. Cables de freno compatibles disponibles como repuesto original."
     },
     {
       "title": "Suspensión y llantas",
@@ -204,7 +204,7 @@
   "featured": 70,
   "publishedAt": "2026-10-01",
   "seo": {
-    "title": "Titan Rhino: trimoto eléctrica de carga RAIDEN | S/ 2,700",
-    "description": "Trimoto eléctrica RAIDEN Titan Rhino: motor 800 W, hasta 250 kg de carga, modo reversa, batería Chilwee 60V 20Ah, 35-40 km de autonomía y 6 meses de garantía. S/ 2,700, IGV incluido."
+    "title": "Titan Rhino: trimoto eléctrica de carga RAIDEN | S/ 2,800",
+    "description": "Trimoto eléctrica RAIDEN Titan Rhino: motor 1,000 W, hasta 250 kg de carga, modo reversa, batería Chilwee 60V 20Ah, 35-40 km de autonomía y 6 meses de garantía. S/ 2,800, IGV incluido."
   }
 }
