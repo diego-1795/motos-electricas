@@ -65,7 +65,7 @@ export function applyTexts(p: Product, t: ProductTexts): Product {
     claim: oneLine(t.claim),
     description: block(t.description),
     variants: p.variants.map((v) => {
-      const d = oneLine(t.variantDescriptions[v.id] ?? v.description ?? '');
+      const d = oneLine(Object.hasOwn(t.variantDescriptions, v.id) ? t.variantDescriptions[v.id]! : (v.description ?? ''));
       const { description: _old, ...rest } = v;
       return d ? { ...v, description: d } : rest;
     }),
@@ -101,23 +101,41 @@ export function parseTexts(raw: unknown, variantIds: string[]): { ok: true; valu
   pairs(raw.technology, 'title', 'text', 'technology');
   pairs(raw.faqs, 'question', 'answer', 'faqs');
   if (!isObj(raw.seo) || typeof raw.seo.title !== 'string' || typeof raw.seo.description !== 'string') errors.push('texts.seo debe ser { title, description }');
-  return errors.length ? { ok: false, errors } : { ok: true, value: raw as unknown as ProductTexts };
+  if (errors.length) return { ok: false, errors };
+  // Copia con solo las claves conocidas: nada de lo que traiga de más el cuerpo llega a la ficha
+  const r = raw as unknown as ProductTexts;
+  return {
+    ok: true,
+    value: {
+      subtitle: r.subtitle,
+      claim: r.claim,
+      description: r.description,
+      variantDescriptions: Object.fromEntries(Object.entries(r.variantDescriptions)),
+      highlights: [...r.highlights],
+      technology: r.technology.map(({ title, text }) => ({ title, text })),
+      faqs: r.faqs.map(({ question, answer }) => ({ question, answer })),
+      seo: { title: r.seo.title, description: r.seo.description },
+    },
+  };
 }
 
 /** Errores en llano (obligatorios y máximos); [] si se puede guardar */
 export function textsErrors(t: ProductTexts, variantNames: Record<string, string>): string[] {
   const L = TEXT_LIMITS;
   const e: string[] = [];
-  const req = (v: string, label: string, max: number) => {
-    if (!v.trim()) e.push(`${label}: es obligatorio`);
-    else if (v.trim().length > max) e.push(`${label}: máximo ${max} caracteres`);
+  // Se mide el texto tal como se guardará (applyTexts colapsa espacios y normaliza saltos)
+  const clean = (v: string, multiline: boolean) => (multiline ? block(v) : oneLine(v));
+  const req = (v: string, label: string, max: number, multiline = false) => {
+    const s = clean(v, multiline);
+    if (!s) e.push(`${label}: es obligatorio`);
+    else if (s.length > max) e.push(`${label}: máximo ${max} caracteres`);
   };
-  const opt = (v: string, label: string, max: number) => {
-    if (v.trim().length > max) e.push(`${label}: máximo ${max} caracteres`);
+  const opt = (v: string, label: string, max: number, multiline = false) => {
+    if (clean(v, multiline).length > max) e.push(`${label}: máximo ${max} caracteres`);
   };
   req(t.subtitle, 'Subtítulo', L.subtitle);
   req(t.claim, 'Claim', L.claim);
-  req(t.description, 'Descripción', L.description);
+  req(t.description, 'Descripción', L.description, true);
   for (const [id, d] of Object.entries(t.variantDescriptions)) opt(d, `Descripción corta de ${variantNames[id] ?? id}`, L.variantDescription);
   const highlights = t.highlights.filter((h) => h.trim());
   if (highlights.length > L.highlights) e.push(`Puntos destacados: máximo ${L.highlights}`);
@@ -126,13 +144,13 @@ export function textsErrors(t: ProductTexts, variantNames: Record<string, string
   if (tech.length > L.technology) e.push(`Tecnología: máximo ${L.technology} bloques`);
   tech.forEach((x, i) => {
     req(x.title, `Tecnología ${i + 1}, título`, L.techTitle);
-    req(x.text, `Tecnología ${i + 1}, texto`, L.techText);
+    req(x.text, `Tecnología ${i + 1}, texto`, L.techText, true);
   });
   const faqs = t.faqs.filter((f) => f.question.trim() || f.answer.trim());
   if (faqs.length > L.faqs) e.push(`Preguntas frecuentes: máximo ${L.faqs}`);
   faqs.forEach((f, i) => {
     req(f.question, `Pregunta ${i + 1}`, L.question);
-    req(f.answer, `Respuesta ${i + 1}`, L.answer);
+    req(f.answer, `Respuesta ${i + 1}`, L.answer, true);
   });
   opt(t.seo.title, 'Título para Google', L.seoTitle);
   opt(t.seo.description, 'Descripción para Google', L.seoDescription);
@@ -153,7 +171,7 @@ export function textsChanges(before: Product, after: Product): string[] {
   if (!same(before.highlights, after.highlights)) out.push('destacados');
   if (!same(before.technology, after.technology)) out.push('tecnología');
   if (!same(before.faqs, after.faqs)) out.push('preguntas frecuentes');
-  if (!same(before.seo ?? {}, after.seo ?? {})) out.push('SEO');
+  if ((before.seo?.title ?? '') !== (after.seo?.title ?? '') || (before.seo?.description ?? '') !== (after.seo?.description ?? '')) out.push('SEO');
   return out;
 }
 
