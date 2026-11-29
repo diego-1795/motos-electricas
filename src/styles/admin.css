@@ -1078,3 +1078,24 @@
 .adm-count--corta strong {
   color: var(--warning);
 }
+
+/* Diálogo Textos (ADR-040): bloques de tecnología y preguntas */
+.adm-blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+.adm-blocks__item {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--s-3);
+  display: grid;
+  gap: var(--s-2);
+}
+.adm-blocks__actions {
+  display: flex;
+  gap: var(--s-2);
+  justify-content: flex-end;
+}

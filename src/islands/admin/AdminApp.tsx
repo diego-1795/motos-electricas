@@ -7,6 +7,7 @@ import CatalogTable from './CatalogTable';
 import DeployBanner from './DeployBanner';
 import AccessPanel from './AccessPanel';
 import SpecsDialog from './SpecsDialog';
+import TextsDialog from './TextsDialog';
 import ProductEditor from './ProductEditor';
 import PartEditor from './PartEditor';
 import DuplicateDialog from './DuplicateDialog';
@@ -38,6 +39,7 @@ type Dialog =
   | { type: 'duplicate'; kind: AdminKind; promo?: boolean }
   | { type: 'delete'; kind: AdminKind; slug: string }
   | { type: 'specs'; kind: AdminKind; slug: string }
+  | { type: 'texts'; slug: string }
   | { type: 'password' }
   | null;
 
@@ -422,6 +424,7 @@ export default function AdminApp() {
               onEdit={(slug) => setDialog({ type: 'edit', kind: catalogTab, slug })}
               onDelete={(slug) => setDialog({ type: 'delete', kind: catalogTab, slug })}
               onSpecs={(slug) => setDialog({ type: 'specs', kind: catalogTab, slug })}
+              onTexts={(slug) => setDialog({ type: 'texts', slug })}
             />
           )}
         </section>
@@ -432,6 +435,8 @@ export default function AdminApp() {
 
         {/* Especificaciones: admin y editor (ADR-032) */}
         {dialog?.type === 'specs' && <SpecsDialog kind={dialog.kind} slug={dialog.slug} onClose={() => setDialog(null)} />}
+        {/* Textos de la moto: admin y editor (ADR-040) */}
+        {dialog?.type === 'texts' && <TextsDialog slug={dialog.slug} onClose={() => setDialog(null)} />}
 
         {dialog?.type === 'password' && (
           <Modal title="Cambiar contraseña" onClose={() => setDialog(null)}>

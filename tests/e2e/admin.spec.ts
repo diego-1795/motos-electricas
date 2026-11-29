@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { validateBlogHtml } from '../../src/domain/blogHtml';
 import type { AdminCatalog, AdminError, AdminUser, BlogEntry, BlogSummary, CatalogEntry, DeployStatus, UploadResult, WriteResult } from '../../src/domain/admin';
 import type { Part, Product } from '../../src/domain/types';
+import { applyTexts, type ProductTexts } from '../../src/domain/textsEdit';
 import { makePart, makeProduct, premiumVariant, variant } from '../unit/fixtures';
 
 /**
@@ -113,7 +114,7 @@ const MOCK_PASSWORD = 'Temporal-1234-abcd';
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-const PRODUCT_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'prices', 'specs', 'variantSpecs', 'stock']);
+const PRODUCT_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'prices', 'specs', 'variantSpecs', 'stock', 'texts']);
 const PART_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'price', 'specs', 'stock']);
 
 async function mockApi(page: Page, opts: MockOptions) {
@@ -306,6 +307,8 @@ function applyPatch(data: Product | Part, patch: Record<string, unknown>): Produ
       else delete v.specsOverride;
     }
   }
+  // Textos (ADR-040)
+  if ('variants' in out && patch.texts && typeof patch.texts === 'object') return applyTexts(out as Product, patch.texts as ProductTexts);
   if (!('variants' in out) && Array.isArray(patch.specs)) {
     if (patch.specs.length) out.specs = clone(patch.specs) as Part['specs'];
     else delete out.specs;
@@ -374,7 +377,7 @@ test.describe('Panel de administración', () => {
     // La columna "Acciones" solo trae "Especificaciones" (ADR-032)
     await expect(page.locator('[data-admin-new], [data-admin-editor], [data-admin-delete], [data-admin-duplicate], [data-admin-simulate]')).toHaveCount(0);
     await expect(page.locator('[data-admin-table="products"] thead th')).toHaveCount(7);
-    await expect(page.locator('[data-admin-row="aguila-test"] .adm-td-actions').getByRole('button')).toHaveText(['Especificaciones']);
+    await expect(page.locator('[data-admin-row="aguila-test"] .adm-td-actions').getByRole('button')).toHaveText(['Especificaciones', 'Textos']);
     // Productos, Promociones (ADR-033), Repuestos y Blog (ADR-026)
     await expect(page.getByRole('tab')).toHaveText([/Productos/, /Promociones/, /Repuestos/, 'Blog']);
     await expect(page.getByRole('tab', { name: 'Blog' })).toHaveCount(1);
@@ -1319,6 +1322,34 @@ test.describe('Panel de administración', () => {
     expect(body.specs.battery.capacityKwh).toBe(Math.round(before.specs.battery.voltage * 20 / 10) / 100);
     expect(body.specs.features).toEqual(['Frenos de disco', 'Alarma']);
     expect(body.variantSpecs[premium.id]).toMatchObject({ rangeKm: 90 });
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+  });
+
+  test('textos de una moto: el editor cambia descripción, destacados y SEO; viaja solo { sha, texts } (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-texts-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Textos: Águila Test');
+    const field = (k: string) => dialog.locator(`[data-text="${k}"]`);
+    await expect(field('description')).toHaveValue(products[0]!.data.description);
+    await field('description').fill('');
+    await dialog.getByRole('button', { name: 'Guardar textos' }).click();
+    await expect(dialog.locator('[data-admin-specs-errors]')).toContainText('Descripción: es obligatorio');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    await field('description').fill('Bicimoto urbana de 350 W.');
+    await field('highlights').fill('Motor de 350 W\nGarantía 6 meses');
+    await field('seo.title').fill('Águila Test | S/ 1,200');
+    await expect(dialog.locator('[data-text-count="seo.title"]')).toContainText('22/60');
+    const results = await new AxeBuilder({ page }).include('dialog').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await dialog.getByRole('button', { name: 'Guardar textos' }).click();
+    await expect(dialog).toBeHidden();
+    const body = calls.find((c) => c.method === 'PATCH')!.body as { sha: string; texts: ProductTexts };
+    expect(Object.keys(body).sort()).toEqual(['sha', 'texts']);
+    expect(body.texts.description).toBe('Bicimoto urbana de 350 W.');
+    expect(body.texts.highlights).toEqual(['Motor de 350 W', 'Garantía 6 meses']);
+    expect(body.texts.seo.title).toBe('Águila Test | S/ 1,200');
     await expect(page.locator('[data-deploy-banner]')).toBeVisible();
   });
 

@@ -21,6 +21,8 @@ interface Props {
   onDelete: (slug: string) => void;
   /** Especificaciones (admin y editor, ADR-032) */
   onSpecs: (slug: string) => void;
+  /** Textos de la moto (admin y editor, ADR-040); solo productos */
+  onTexts: (slug: string) => void;
 }
 
 const categoryLabel: Record<CategorySlug, string> = { bicimotos: 'Bicimotos', trimotos: 'Trimotos', repuestos: 'Repuestos', promociones: 'Promociones' };
@@ -31,7 +33,7 @@ const PREMIUM_RULE = 'La versión Premium no puede ser más barata que la Están
  * Lista de productos o repuestos: nombre, categoría/tipo, precio(s) editables, disponibilidad,
  * estado (interruptor Oculto) y acciones de administrador. En móvil cada fila se apila como tarjeta.
  */
-export default function CatalogTable({ kind, entries, total, admin, onEdit, onDelete, onSpecs }: Props) {
+export default function CatalogTable({ kind, entries, total, admin, onEdit, onDelete, onSpecs, onTexts }: Props) {
   const { api, applyWrite, latestSha } = useAdmin();
   // Escrituras sobre la misma ficha en serie: la segunda (p. ej. "Guardar" precio y acto seguido "Oculto")
   // espera a la primera y usa el sha que esta devolvió; sin esto el servidor respondería 409 a un cambio propio.
@@ -153,6 +155,11 @@ export default function CatalogTable({ kind, entries, total, admin, onEdit, onDe
                   <button type="button" class="btn btn--secondary btn--sm" onClick={() => onSpecs(d.slug)} aria-label={`Especificaciones de ${d.name}`} data-admin-specs-open={d.slug}>
                     Especificaciones
                   </button>
+                  {isProduct && (
+                    <button type="button" class="btn btn--secondary btn--sm" onClick={() => onTexts(d.slug)} aria-label={`Textos de ${d.name}`} data-admin-texts-open={d.slug}>
+                      Textos
+                    </button>
+                  )}
                   {admin && (
                     <>
                       <button type="button" class="btn btn--secondary btn--sm" onClick={() => onEdit(d.slug)} aria-label={`Editar ficha de ${d.name}`}>
