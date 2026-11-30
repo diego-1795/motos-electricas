@@ -1,6 +1,6 @@
 import type { CommitInfo } from '../../../../src/domain/admin';
 import { branchOf, repoOf, type Env } from './env';
-import { HttpError, configError } from './http';
+import { HttpError, StoreError, configError } from './http';
 
 /**
  * Almacén de contenido sobre la Contents API de GitHub (ADR-018). La interfaz `ContentStore`
@@ -38,16 +38,28 @@ export class ConflictError extends HttpError {
   }
 }
 
-export class NotFoundError extends HttpError {
+/** Leer (GET) o guardar (PUT/DELETE): decide el aviso que ve la tienda si GitHub falla. */
+export type StoreOp = 'read' | 'write';
+
+// Avisos en lenguaje de tienda (ADR-042): sin rutas, repositorio, rama ni variables; eso va al log
+export const STORE_FAILED: Record<StoreOp, string> = {
+  read: 'No se han podido cargar los datos ahora mismo; inténtalo en unos minutos y, si sigue, avisa al administrador',
+  write: 'No se han podido guardar los cambios ahora mismo; inténtalo en unos minutos y, si sigue, avisa al administrador',
+};
+export const STORE_NOT_FOUND = 'No se ha encontrado lo que buscas; recarga la página y, si sigue, avisa al administrador';
+
+/** `message` es el detalle técnico para el log; la respuesta lleva STORE_NOT_FOUND. */
+export class NotFoundError extends StoreError {
   constructor(message: string) {
-    super('not_found', message);
+    super('not_found', message, STORE_NOT_FOUND);
     this.name = 'NotFoundError';
   }
 }
 
-export class UpstreamError extends HttpError {
-  constructor(message: string, details?: string[]) {
-    super('upstream', message, details);
+/** `message` es el detalle técnico para el log; la respuesta lleva el aviso de STORE_FAILED[op]. */
+export class UpstreamError extends StoreError {
+  constructor(message: string, op: StoreOp) {
+    super('upstream', message, STORE_FAILED[op]);
     this.name = 'UpstreamError';
   }
 }
@@ -130,35 +142,35 @@ export function githubStore(env: Env, fetchImpl: typeof fetch = fetch): ContentS
     try {
       return await fetchImpl(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     } catch (e) {
-      throw new UpstreamError(`No se pudo contactar con GitHub (${e instanceof Error ? e.message : 'fetch'})`);
+      throw new UpstreamError(`No se pudo contactar con GitHub (${e instanceof Error ? e.message : 'fetch'}) para ${path}`, method === 'GET' ? 'read' : 'write');
     }
   }
 
-  async function fail(res: Response, path: string): Promise<never> {
+  async function fail(res: Response, path: string, op: StoreOp): Promise<never> {
     const message = await githubMessage(res);
     if (res.status === 409) throw new ConflictError(`Conflicto en GitHub para ${path}: ${message}`);
     if (res.status === 422 && /does not match|sha/i.test(message)) throw new ConflictError(`El fichero ${path} cambió en el repositorio: recarga e inténtalo de nuevo (${message})`);
     if (res.status === 404) throw new NotFoundError(`No existe ${path} en la rama ${branch}`);
-    if (res.status === 401 || res.status === 403) throw new UpstreamError(`GitHub rechazó el token (${res.status}): revisa GITHUB_TOKEN y su permiso Contents sobre ${repo}`);
-    throw new UpstreamError(`GitHub respondió ${res.status} para ${path}: ${message}`);
+    if (res.status === 401 || res.status === 403) throw new UpstreamError(`GitHub rechazó el token (${res.status}) para ${path}: revisa GITHUB_TOKEN y su permiso Contents sobre ${repo}`, op);
+    throw new UpstreamError(`GitHub respondió ${res.status} para ${path}: ${message}`, op);
   }
 
   return {
     async list(dir) {
       const res = await call('GET', dir);
-      if (!res.ok) return fail(res, dir);
+      if (!res.ok) return fail(res, dir, 'read');
       const body = (await res.json()) as GitHubContent[] | GitHubContent;
-      if (!Array.isArray(body)) throw new UpstreamError(`${dir} no es un directorio en la rama ${branch}`);
+      if (!Array.isArray(body)) throw new UpstreamError(`${dir} no es un directorio en la rama ${branch}`, 'read');
       return body.filter((f) => f.type === 'file').map((f) => ({ path: f.path, sha: f.sha, name: f.name }));
     },
 
     async read(path) {
       const res = await call('GET', path);
       if (res.status === 404) return null;
-      if (!res.ok) return fail(res, path);
+      if (!res.ok) return fail(res, path, 'read');
       const body = (await res.json()) as GitHubContent;
-      if (body.type !== 'file' || typeof body.content !== 'string') throw new UpstreamError(`${path} no es un fichero legible`);
-      if (body.encoding && body.encoding !== 'base64') throw new UpstreamError(`${path}: codificación ${body.encoding} no admitida`);
+      if (body.type !== 'file' || typeof body.content !== 'string') throw new UpstreamError(`${path} no es un fichero legible`, 'read');
+      if (body.encoding && body.encoding !== 'base64') throw new UpstreamError(`${path}: codificación ${body.encoding} no admitida`, 'read');
       return { path: body.path, sha: body.sha, content: decodeBase64Utf8(body.content) };
     },
 
@@ -166,15 +178,15 @@ export function githubStore(env: Env, fetchImpl: typeof fetch = fetch): ContentS
       const payload: Record<string, string> = { message, content: encoding === 'base64' ? content.replace(/\s+/g, '') : encodeUtf8Base64(content), branch };
       if (sha) payload.sha = sha;
       const res = await call('PUT', path, payload);
-      if (!res.ok) return fail(res, path);
+      if (!res.ok) return fail(res, path, 'write');
       const body = (await res.json()) as GitHubWriteResponse;
-      if (!body.content?.sha) throw new UpstreamError(`GitHub no devolvió el sha del fichero ${path}`);
+      if (!body.content?.sha) throw new UpstreamError(`GitHub no devolvió el sha del fichero ${path}`, 'write');
       return { sha: body.content.sha, commit: toCommitInfo(body.commit, message) };
     },
 
     async remove(path, message, sha) {
       const res = await call('DELETE', path, { message, sha, branch });
-      if (!res.ok) return fail(res, path);
+      if (!res.ok) return fail(res, path, 'write');
       const body = (await res.json()) as GitHubWriteResponse;
       return { commit: toCommitInfo(body.commit, message) };
     },

@@ -38,7 +38,26 @@ export class HttpError extends Error {
   }
 }
 
-export const badRequest = (message: string, details?: string[]) => new HttpError('bad_request', message, details);
+/**
+ * Fallo del almacén de contenido que no es un conflicto (ADR-042). `message` lleva el detalle técnico
+ * (ruta, repositorio, rama, variables) y solo va al log de Pages; la respuesta lleva `publicMessage`,
+ * en lenguaje de tienda. El código y el estado HTTP no cambian.
+ */
+export class StoreError extends HttpError {
+  readonly publicMessage: string;
+
+  constructor(code: AdminErrorCode, message: string, publicMessage: string) {
+    super(code, message);
+    this.name = 'StoreError';
+    this.publicMessage = publicMessage;
+  }
+
+  override toBody(): AdminError {
+    return { code: this.code, error: this.publicMessage };
+  }
+}
+
+export const badRequest =(message: string, details?: string[]) => new HttpError('bad_request', message, details);
 export const unauthorized = (message = 'Identidad no verificada: inicia sesión de nuevo') => new HttpError('unauthorized', message);
 export const forbidden = (message = 'Tu rol no permite esta operación') => new HttpError('forbidden', message);
 export const notFound = (message: string) => new HttpError('not_found', message);
@@ -61,8 +80,15 @@ export function error(code: AdminErrorCode, message: string, details?: string[])
   return errorResponse(new HttpError(code, message, details));
 }
 
-/** Convierte cualquier excepción en una respuesta AdminError. Nunca filtra tokens ni stacks. */
+/**
+ * Convierte cualquier excepción en una respuesta AdminError. Nunca filtra tokens ni stacks; los fallos
+ * del almacén salen en llano y su detalle técnico solo va al log (ADR-042).
+ */
 export function errorResponse(e: unknown): Response {
+  if (e instanceof StoreError) {
+    console.error(`[admin] fallo del almacén (${e.status}):`, e.message);
+    return json(e.toBody(), e.status);
+  }
   if (e instanceof HttpError) return json(e.toBody(), e.status);
   const message = e instanceof Error ? e.message : String(e);
   console.error('[admin] error no controlado:', message);
