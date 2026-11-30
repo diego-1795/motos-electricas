@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { site } from '../../src/config/site';
 import { applySettingsPatch, contactChanges, hasEmoji, parseContactSettings, phoneDisplay, type ContactSettings } from '../../src/domain/contactSettings';
 
 /* Números ficticios: nunca el real del negocio (que vive en src/content/settings/contact.json) */
@@ -169,5 +171,24 @@ describe('ayudas', () => {
   });
   it('contactChanges sin cambios → []', () => {
     expect(contactChanges(ok(), ok())).toEqual([]);
+  });
+});
+
+describe('contact.json real', () => {
+  const raw = JSON.parse(readFileSync('src/content/settings/contact.json', 'utf8'));
+  it('es válido y es lo que usa la web', () => {
+    const r = parseContactSettings(raw);
+    expect(r.ok).toBe(true);
+    expect(site.social).toEqual(raw.social);
+    expect(site.whatsappNumber).toBe(raw.whatsappNumber);
+    expect(site.phoneDisplay).toBe(phoneDisplay(raw.whatsappNumber));
+    expect(site.messages).toEqual(raw.messages);
+  });
+  it('las redes son las de RAIDEN Perú (cliente, 2026-11-29)', () => {
+    expect(raw.social).toMatchObject({
+      tiktok: 'https://www.tiktok.com/@raiden.peru',
+      instagram: 'https://www.instagram.com/raiden.peru/',
+      facebook: 'https://www.facebook.com/RaidenPeruOficial/',
+    });
   });
 });

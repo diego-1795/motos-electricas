@@ -15,7 +15,6 @@ export default getViteConfig({
     environment: 'node',
     env: {
       PUBLIC_SITE_URL: 'https://raiden.test',
-      PUBLIC_WHATSAPP_NUMBER: '51987654321',
     },
   },
 });

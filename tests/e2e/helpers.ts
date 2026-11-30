@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 export const CART_KEY = 'raiden:cart:v1';
 export const COMPARE_KEY = 'raiden:compare:v1';
-/** Número de WhatsApp del build bajo prueba (playwright.config.ts → PUBLIC_WHATSAPP_NUMBER). */
-export const WA_NUMBER = process.env.PUBLIC_WHATSAPP_NUMBER ?? '51989853431';
+/** Número de WhatsApp de la web (src/content/settings/contact.json, ADR-041). */
+export const WA_NUMBER: string = JSON.parse(readFileSync('src/content/settings/contact.json', 'utf8')).whatsappNumber;
 /** Enlace directo a api.whatsapp.com (ADR-028: wa.me estropea los emojis al redirigir) */
 export const WA_PREFIX = `https://api.whatsapp.com/send?phone=${WA_NUMBER}&text=`;
 
