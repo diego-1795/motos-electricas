@@ -29,6 +29,21 @@ export const MODEL_PLACEHOLDER = '{modelo}';
 export const MAX_MESSAGE = 500;
 
 export const SOCIAL_LABEL: Record<SocialNetwork, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube' };
+/** Posición de cada red en la web (pie y /contacto): el orden de siempre y YouTube al final. Record: TypeScript exige todas. */
+const SOCIAL_ORDER: Record<SocialNetwork, number> = { instagram: 0, facebook: 1, tiktok: 2, youtube: 3 };
+
+export interface SocialLink {
+  network: SocialNetwork;
+  label: string;
+  url: string;
+}
+
+/** Redes que se pintan en la web, en su orden; las que se dejan vacías no aparecen */
+export const socialLinks = (social: Record<SocialNetwork, string>): SocialLink[] =>
+  [...SOCIAL_NETWORKS]
+    .sort((a, b) => SOCIAL_ORDER[a] - SOCIAL_ORDER[b])
+    .filter((n) => social[n])
+    .map((n) => ({ network: n, label: SOCIAL_LABEL[n], url: social[n] }));
 const SOCIAL_HOSTS: Record<SocialNetwork, string[]> = { tiktok: ['tiktok.com'], instagram: ['instagram.com'], facebook: ['facebook.com'], youtube: ['youtube.com', 'youtu.be'] };
 
 export const MESSAGE_LABEL: Record<MessageKey, { label: string; where: string }> = {

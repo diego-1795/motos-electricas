@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { WA_PREFIX } from './helpers';
+import { WA_MESSAGES, WA_PREFIX } from './helpers';
 
 test.describe('Páginas institucionales', () => {
   test('/nosotros: H1 y textos del cliente (EG Motors, distribuidor oficial, Callao)', async ({ page }) => {
@@ -31,8 +31,7 @@ test.describe('Páginas institucionales', () => {
     const href = (await cta.first().getAttribute('href'))!;
     expect(href.startsWith(WA_PREFIX)).toBe(true);
     const decoded = decodeURIComponent(href.split('text=')[1]!);
-    expect(decoded).toContain('soporte técnico');
-    expect(decoded).toContain('Modelo: ___');
+    expect(decoded).toBe(WA_MESSAGES.support);
     await expect(cta.first()).toHaveAttribute('target', '_blank');
     await expect(cta.first()).toHaveAttribute('rel', /noopener/);
   });

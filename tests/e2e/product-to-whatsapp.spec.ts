@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { GE, WA_PREFIX, decodeWaHref, hydrated, parsePrice } from './helpers';
+import { GE, WA_MESSAGES, WA_PREFIX, decodeWaHref, hydrated, parsePrice } from './helpers';
 
 test.describe('Ficha de producto → carrito → WhatsApp', () => {
   test('Golden Eagle: Premium S/ 1,500, color cambia la imagen, 2 unidades, drawer, /carrito y WhatsApp', async ({ page }) => {
@@ -89,7 +89,8 @@ test.describe('Ficha de producto → carrito → WhatsApp', () => {
     expect(href!.startsWith(WA_PREFIX)).toBe(true);
     expect(href).not.toContain(' ');
     const decoded = decodeWaHref(href!);
-    expect(decoded).toContain('estoy interesado en realizar el siguiente pedido');
+    expect(decoded).toContain(WA_MESSAGES.orderGreeting);
+    expect(decoded).toContain(WA_MESSAGES.orderClosing);
     expect(decoded).toContain('• Golden Eagle');
     expect(decoded).toContain('Variante: Premium');
     expect(decoded).toContain('Cantidad: 2');

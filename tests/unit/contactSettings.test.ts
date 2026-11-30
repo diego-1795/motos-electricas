@@ -1,7 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { site } from '../../src/config/site';
-import { applySettingsPatch, contactChanges, hasEmoji, parseContactSettings, phoneDisplay, type ContactSettings } from '../../src/domain/contactSettings';
+import {
+  SOCIAL_NETWORKS,
+  applySettingsPatch,
+  contactChanges,
+  hasEmoji,
+  parseContactSettings,
+  phoneDisplay,
+  socialLinks,
+  type ContactSettings,
+} from '../../src/domain/contactSettings';
 
 /* Números ficticios: nunca el real del negocio (que vive en src/content/settings/contact.json) */
 const ok = (): ContactSettings => ({
@@ -184,11 +193,18 @@ describe('contact.json real', () => {
     expect(site.phoneDisplay).toBe(phoneDisplay(raw.whatsappNumber));
     expect(site.messages).toEqual(raw.messages);
   });
-  it('las redes son las de RAIDEN Perú (cliente, 2026-11-29)', () => {
-    expect(raw.social).toMatchObject({
-      tiktok: 'https://www.tiktok.com/@raiden.peru',
-      instagram: 'https://www.instagram.com/raiden.peru/',
-      facebook: 'https://www.facebook.com/RaidenPeruOficial/',
-    });
+});
+
+describe('socialLinks (pie y /contacto)', () => {
+  const all = { tiktok: 'https://www.tiktok.com/@t', instagram: 'https://www.instagram.com/i/', facebook: 'https://www.facebook.com/f/', youtube: 'https://www.youtube.com/@y' };
+  it('una red rellenada se pinta y una vacía no', () => {
+    const links = socialLinks({ ...all, youtube: '', facebook: '' });
+    expect(links.map((l) => l.network)).toEqual(['instagram', 'tiktok']);
+    expect(socialLinks(all).find((l) => l.network === 'youtube')).toEqual({ network: 'youtube', label: 'YouTube', url: all.youtube });
+    expect(socialLinks({ tiktok: '', instagram: '', facebook: '', youtube: '' })).toEqual([]);
+  });
+  it('mantiene el orden de siempre (Instagram, Facebook, TikTok) con YouTube al final y cubre todas las redes', () => {
+    expect(socialLinks(all).map((l) => l.label)).toEqual(['Instagram', 'Facebook', 'TikTok', 'YouTube']);
+    expect(socialLinks(all).map((l) => l.network).sort()).toEqual([...SOCIAL_NETWORKS].sort());
   });
 });

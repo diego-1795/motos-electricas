@@ -5,17 +5,15 @@ import SectionHeading from '../components/ui/SectionHeading.astro';
 import WhatsAppLink from '../components/ui/WhatsAppLink.astro';
 import ContactForm from '../islands/ContactForm';
 import { site } from '../config/site';
+import { socialLinks } from '../domain/contactSettings';
 import { breadcrumbSchema } from '../lib/seo/jsonld';
 
 const crumbs = [
   { name: 'Inicio', url: '/' },
   { name: 'Contacto', url: '/contacto' },
 ];
-const socials = [
-  { name: 'Instagram', url: site.social.instagram },
-  { name: 'Facebook', url: site.social.facebook },
-  { name: 'TikTok', url: site.social.tiktok },
-].filter((s) => s.url);
+/** Solo las redes rellenadas en el panel (ADR-041) */
+const socials = socialLinks(site.social);
 ---
 
 <BaseLayout
@@ -81,7 +79,7 @@ const socials = [
               socials.map((s) => (
                 <li>
                   <a href={s.url} target="_blank" rel="noopener noreferrer">
-                    {s.name}
+                    {s.label}
                   </a>
                 </li>
               ))
