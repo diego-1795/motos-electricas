@@ -1,6 +1,6 @@
 import type { CommitInfo } from '../../../../src/domain/admin';
 import { branchOf, repoOf, type Env } from './env';
-import { HttpError, StoreError, configError } from './http';
+import { HttpError, TechnicalError, configError } from './http';
 
 /**
  * Almacén de contenido sobre la Contents API de GitHub (ADR-018). La interfaz `ContentStore`
@@ -49,7 +49,7 @@ export const STORE_FAILED: Record<StoreOp, string> = {
 export const STORE_NOT_FOUND = 'No se ha encontrado lo que buscas; recarga la página y, si sigue, avisa al administrador';
 
 /** `message` es el detalle técnico para el log; la respuesta lleva STORE_NOT_FOUND. */
-export class NotFoundError extends StoreError {
+export class NotFoundError extends TechnicalError {
   constructor(message: string) {
     super('not_found', message, STORE_NOT_FOUND);
     this.name = 'NotFoundError';
@@ -57,7 +57,7 @@ export class NotFoundError extends StoreError {
 }
 
 /** `message` es el detalle técnico para el log; la respuesta lleva el aviso de STORE_FAILED[op]. */
-export class UpstreamError extends StoreError {
+export class UpstreamError extends TechnicalError {
   constructor(message: string, op: StoreOp) {
     super('upstream', message, STORE_FAILED[op]);
     this.name = 'UpstreamError';

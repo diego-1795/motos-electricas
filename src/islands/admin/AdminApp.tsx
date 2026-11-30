@@ -308,10 +308,10 @@ export default function AdminApp() {
           <>
             <h2>El panel no está disponible</h2>
             <p>Falta parte de la configuración del panel. Avisa al administrador.</p>
-            {/* Plegado: quien lleva la tienda no necesita leerlo; el administrador lo abre */}
+            {/* Plegado: quien lleva la tienda no necesita leerlo. El servidor no envía la variable que falta (ADR-042): va al log */}
             <details class="hint" data-admin-tech>
               <summary>Detalle técnico (para el administrador)</summary>
-              <p>{phase.message}</p>
+              <p>La variable que falta aparece en el registro de las funciones del proyecto en Cloudflare Pages.</p>
               <p>Revisa las variables del proyecto en Cloudflare Pages (docs/19-deployment.md §12).</p>
             </details>
           </>

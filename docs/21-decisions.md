@@ -719,17 +719,18 @@ Desaparecen los iconos por tipo de repuesto (`accessoryIcon`). `tests/unit/whats
 - Un `contact.json` inválido editado a mano rompe el build, así que nunca llega a producción.
 - **Orden del despliegue (corrige el plan):** `PUBLIC_WHATSAPP_NUMBER` se borra de Cloudflare Pages (Production y Preview) **después** de desplegar esta rama, no antes. El código nuevo ya no la lee, así que dejarla no hace daño; si se borra antes y se lanza otro build del `main` antiguo, ese build usaría el número por defecto de `site.ts`, el mismo de hoy. Borrarla después es lo seguro.
 
-## ADR-042 — Los fallos del almacén salen en lenguaje de tienda; el detalle técnico, al log
+## ADR-042 — Los fallos del almacén y de configuración salen en lenguaje de tienda; el detalle técnico, al log
 
-**Fecha:** 2026-11-30 · **Estado:** aceptada; matiza ADR-026 en los fallos del almacén
+**Fecha:** 2026-11-30 · **Estado:** aceptada; matiza ADR-026 en los fallos del almacén y de configuración
 
 **Contexto.** La auditoría final de `feat/textos-y-contacto` vio que, cuando GitHub fallaba con algo que no era un conflicto, el panel recibía el mensaje técnico del almacén tal cual: la ruta del fichero, el repositorio, la rama o "GitHub rechazó el token (401): revisa GITHUB_TOKEN…". Varias pantallas (carga del catálogo y del blog, borrar, editores) muestran el mensaje del servidor sin filtrar, así que William podía verlo en productos, repuestos, blog y redes. Los `_lib` solo traducían el 409.
 
 **Decisión.**
-- `StoreError` (`functions/api/admin/_lib/http.ts`) separa el detalle técnico (`message`) del aviso para la tienda (`publicMessage`). `NotFoundError` y `UpstreamError` del almacén (`github.ts`) heredan de ella.
+- `TechnicalError` (`functions/api/admin/_lib/http.ts`) separa el detalle técnico (`message`) del aviso para la tienda (`publicMessage`). `NotFoundError` y `UpstreamError` del almacén (`github.ts`) heredan de ella, y `configError` la usa.
 - Avisos: al leer, "No se han podido cargar los datos ahora mismo; inténtalo en unos minutos y, si sigue, avisa al administrador"; al guardar o borrar, "No se han podido guardar los cambios ahora mismo; …"; si falta algo (404), "No se ha encontrado lo que buscas; recarga la página y, si sigue, avisa al administrador".
 - `errorResponse` registra el detalle con `console.error` (log de Cloudflare Pages) y responde con el aviso. Se mantienen el código (`upstream`, `not_found`) y el estado HTTP (502, 404); el 409 sigue con el mensaje que le dan los `_lib`.
 - `tests/unit/admin-store-errors.test.ts` comprueba que la respuesta no lleva `GITHUB_TOKEN`, "github", el repositorio, la rama ni la ruta, y que el log sí.
 - Mismo criterio en los avisos propios de `handlers.ts` y `blog.ts`: sin rutas de fichero, "repositorio", git, frontmatter ni sha. Ficha o artículo que ya no existe → "No se ha encontrado esta ficha / este artículo: puede que la/lo hayan borrado. Recarga la página"; ficha guardada con JSON roto → "Hay una ficha del catálogo guardada con datos que el panel no entiende; avisa al administrador"; artículo guardado que el panel no entiende o no pasa el esquema → "El artículo /blog/<dirección> … avisa al administrador" (la dirección pública ayuda a decir cuál es; los motivos de `blogRules` ya son llanos). La ficha cambiada (409) y la dirección ya usada al crear tampoco llevan la ruta. La ruta y el motivo van con `console.error`; lo comprueba `tests/unit/admin-plain-messages.test.ts`.
+- Configuración incompleta (falta `GITHUB_TOKEN`, `ADMIN_KV` o `SESSION_SECRET`): 500 `config` con "Falta parte de la configuración del panel; avisa al administrador". La variable que falta va al log. La pantalla "El panel no está disponible" ya no repite el mensaje del servidor en su bloque plegado: dice que la variable aparece en el registro de las funciones en Cloudflare Pages.
 
-**Consecuencias.** El administrador ya no ve el detalle de GitHub en el aviso del panel ("Detalle:" muestra el mismo aviso llano); para diagnosticar, mira el log de la función en Cloudflare Pages. Queda fuera `configError`, que nombra `GITHUB_TOKEN`; y los 400 del contrato de la API ("Falta el sha…"), que el panel no provoca al usarlo con normalidad.
+**Consecuencias.** El administrador ya no ve el detalle de GitHub ni la variable que falta en el panel ("Detalle:" muestra el mismo aviso llano); para diagnosticar, mira el log de la función en Cloudflare Pages. Quedan fuera los 400 del contrato de la API ("Falta el sha…"), que el panel no provoca al usarlo con normalidad.

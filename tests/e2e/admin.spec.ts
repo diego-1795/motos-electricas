@@ -595,7 +595,8 @@ test.describe('Panel de administración', () => {
     await expect(page.locator('[data-deploy-banner]')).toHaveCount(0);
   });
 
-  test('un error de configuración (500, code "config") se explica en llano; el detalle técnico va plegado', async ({ page }) => {
+  test('un error de configuración (500, code "config") se explica en llano; dónde mirar va plegado y sin variables (ADR-042)', async ({ page }) => {
+    // Aunque un servidor antiguo enviara la variable, la pantalla no la muestra
     await page.route('**/api/admin/**', (route) => json(route, 500, { code: 'config', error: 'Configuración incompleta del panel: falta GITHUB_TOKEN' }));
     await page.goto('/admin');
     const err = page.locator('[data-admin-error="config"]');
@@ -603,9 +604,10 @@ test.describe('Panel de administración', () => {
     await expect(err).toContainText('Avisa al administrador');
     const tech = err.locator('[data-admin-tech]');
     await expect(tech).not.toHaveAttribute('open', /.*/);
-    await expect(tech.getByText('falta GITHUB_TOKEN')).toBeHidden();
+    await expect(tech.getByText('registro de las funciones')).toBeHidden();
     await tech.locator('summary').click();
-    await expect(tech.getByText('falta GITHUB_TOKEN')).toBeVisible();
+    await expect(tech.getByText('registro de las funciones')).toBeVisible();
+    await expect(err).not.toContainText('GITHUB_TOKEN');
   });
 
   test('sin acceso (403) muestra la pantalla "Sin acceso" con a quién pedirlo', async ({ page }) => {
