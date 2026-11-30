@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { AdminUser } from '../../src/domain/admin';
 import { blogPath, deletePost, getPost, listPosts, putPost, serializePost } from '../../functions/api/admin/_lib/blog';
 import { DIRS, deleteEntry, getCatalog, patchEntry, putEntry } from '../../functions/api/admin/_lib/handlers';
+import { authenticate } from '../../functions/api/admin/_lib/access';
+import { requireKv, requireSecret } from '../../functions/api/admin/_lib/auth';
+import { githubStore } from '../../functions/api/admin/_lib/github';
 import { errorResponse } from '../../functions/api/admin/_lib/http';
 import { makePart, makeProduct, variant } from './fixtures';
 import { memoryStore, type MemoryStore } from './memoryStore';
@@ -82,6 +85,32 @@ describe('catálogo', () => {
 
   it('crear una ficha con una dirección ya usada → 409 sin ruta ni sha', async () => {
     expect(await respuesta(putEntry(asAdmin(), 'products', 'aguila-test', { data: aguila }))).toEqual({ status: 409, body: { code: 'conflict', error: FICHA_YA_EXISTE } });
+  });
+});
+
+describe('configuración incompleta del panel', () => {
+  const CONFIG = 'Falta parte de la configuración del panel; avisa al administrador';
+  const conVariables = async (fn: () => unknown) => {
+    let err: unknown;
+    try {
+      await fn();
+    } catch (e) {
+      err = e;
+    }
+    const res = errorResponse(err);
+    const raw = await res.text();
+    expect(raw).not.toMatch(/GITHUB_TOKEN|ADMIN_KV|SESSION_SECRET|binding|ADR-|github|repositorio/i);
+    return { status: res.status, body: JSON.parse(raw) as Record<string, unknown> };
+  };
+
+  it.each([
+    ['falta GITHUB_TOKEN', () => githubStore({}), 'GITHUB_TOKEN'],
+    ['falta ADMIN_KV', () => requireKv({}), 'ADMIN_KV'],
+    ['falta SESSION_SECRET', () => requireSecret({}), 'SESSION_SECRET'],
+    ['login sin configurar', () => authenticate(new Request('https://raiden.pages.dev/api/admin/me'), {}), 'SESSION_SECRET'],
+  ])('%s → 500 config en llano; la variable que falta, al log', async (_caso, fn, variable) => {
+    expect(await conVariables(fn)).toEqual({ status: 500, body: { code: 'config', error: CONFIG } });
+    expect(logged()).toContain(variable);
   });
 });
 

@@ -39,16 +39,16 @@ export class HttpError extends Error {
 }
 
 /**
- * Fallo del almacén de contenido que no es un conflicto (ADR-042). `message` lleva el detalle técnico
- * (ruta, repositorio, rama, variables) y solo va al log de Pages; la respuesta lleva `publicMessage`,
- * en lenguaje de tienda. El código y el estado HTTP no cambian.
+ * Error cuyo texto es técnico (ADR-042): fallos del almacén y configuración incompleta. `message` lleva
+ * el detalle (ruta, repositorio, rama, variables) y solo va al log de Pages; la respuesta lleva
+ * `publicMessage`, en lenguaje de tienda. El código y el estado HTTP no cambian.
  */
-export class StoreError extends HttpError {
+export class TechnicalError extends HttpError {
   readonly publicMessage: string;
 
   constructor(code: AdminErrorCode, message: string, publicMessage: string) {
     super(code, message);
-    this.name = 'StoreError';
+    this.name = 'TechnicalError';
     this.publicMessage = publicMessage;
   }
 
@@ -57,15 +57,18 @@ export class StoreError extends HttpError {
   }
 }
 
-export const badRequest =(message: string, details?: string[]) => new HttpError('bad_request', message, details);
+export const badRequest = (message: string, details?: string[]) => new HttpError('bad_request', message, details);
 export const unauthorized = (message = 'Identidad no verificada: inicia sesión de nuevo') => new HttpError('unauthorized', message);
 export const forbidden = (message = 'Tu rol no permite esta operación') => new HttpError('forbidden', message);
 export const notFound = (message: string) => new HttpError('not_found', message);
 export const conflict = (message: string, details?: string[]) => new HttpError('conflict', message, details);
 export const validation = (message: string, details: string[]) => new HttpError('validation', message, details);
 export const upstream = (message: string, details?: string[]) => new HttpError('upstream', message, details);
-/** Configuración incompleta del servidor (variables de Pages). 500: no es culpa del cliente ni de GitHub. */
-export const configError = (message: string) => new HttpError('config', `Configuración incompleta del panel: ${message}`, undefined, 500);
+/**
+ * Configuración incompleta del servidor (variables de Pages). 500: no es culpa del cliente ni de GitHub.
+ * La variable que falta va al log; el panel solo dice que avise al administrador (ADR-042).
+ */
+export const configError = (message: string) => new TechnicalError('config', `Configuración incompleta del panel: ${message}`, 'Falta parte de la configuración del panel; avisa al administrador');
 
 export const NO_STORE: Record<string, string> = { 'Cache-Control': 'no-store' };
 
@@ -82,11 +85,11 @@ export function error(code: AdminErrorCode, message: string, details?: string[])
 
 /**
  * Convierte cualquier excepción en una respuesta AdminError. Nunca filtra tokens ni stacks; los fallos
- * del almacén salen en llano y su detalle técnico solo va al log (ADR-042).
+ * del almacén y de configuración salen en llano y su detalle técnico solo va al log (ADR-042).
  */
 export function errorResponse(e: unknown): Response {
-  if (e instanceof StoreError) {
-    console.error(`[admin] fallo del almacén (${e.status}):`, e.message);
+  if (e instanceof TechnicalError) {
+    console.error(`[admin] ${e.name} (${e.status}):`, e.message);
     return json(e.toBody(), e.status);
   }
   if (e instanceof HttpError) return json(e.toBody(), e.status);
