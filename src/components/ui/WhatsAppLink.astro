@@ -1,6 +1,6 @@
 ---
 import { site } from '../../config/site';
-import { buildInquiryMessage, buildUrl } from '../../services/whatsapp/WhatsAppMessageBuilder';
+import { GENERAL_MESSAGE, buildInquiryMessage, buildUrl } from '../../services/whatsapp/WhatsAppMessageBuilder';
 import type { WhatsAppSource } from '../../services/analytics/AnalyticsService';
 
 /**
@@ -16,8 +16,7 @@ interface Props {
   slug?: string;
 }
 const { source, productName, variantName, message, slug, class: cls } = Astro.props;
-const text =
-  message ?? (productName ? buildInquiryMessage(productName, variantName) : `Hola, me gustaría recibir asesoría para elegir mi bicimoto eléctrica RAIDEN.`);
+const text = message ?? (productName ? buildInquiryMessage(productName, variantName) : GENERAL_MESSAGE);
 const href = buildUrl(site.whatsappNumber, text);
 ---
 

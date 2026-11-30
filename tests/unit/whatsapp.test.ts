@@ -14,6 +14,8 @@ import {
 } from '../../src/services/whatsapp/WhatsAppMessageBuilder';
 import { addItem, emptyCart } from '../../src/domain/cart';
 import { bikeItem, cartWith, norm, partItem } from './fixtures';
+import { site } from '../../src/config/site';
+import { GENERAL_MESSAGE } from '../../src/services/whatsapp/WhatsAppMessageBuilder';
 
 const MAX = 10;
 const fullCart = (notes = '') => {
@@ -222,5 +224,19 @@ describe('buildMailto y SUPPORT_MESSAGE', () => {
     expect(SUPPORT_MESSAGE).toContain('RAIDEN');
     expect(SUPPORT_MESSAGE).toMatch(/Modelo: ___/);
     expect(SUPPORT_MESSAGE).toMatch(/Problema: ___/);
+  });
+});
+
+describe('mensajes desde contact.json (ADR-041)', () => {
+  it('saludo, cierre, soporte y asesoría son los del panel', () => {
+    const msg = buildMessage(emptyCart());
+    expect(msg.startsWith(site.messages.orderGreeting)).toBe(true);
+    expect(msg.endsWith(site.messages.orderClosing)).toBe(true);
+    expect(SUPPORT_MESSAGE).toBe(site.messages.support);
+    expect(GENERAL_MESSAGE).toBe(site.messages.general);
+  });
+  it('la consulta rellena {modelo} con nombre y versión', () => {
+    expect(buildInquiryMessage('Golden Eagle', 'Premium')).toBe(site.messages.inquiry.replace('{modelo}', 'Golden Eagle (Premium)'));
+    expect(buildInquiryMessage('Golden Eagle')).not.toContain('{modelo}');
   });
 });
