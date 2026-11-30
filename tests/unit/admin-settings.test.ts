@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { AdminUser } from '../../src/domain/admin';
-import { parseContactSettings } from '../../src/domain/contactSettings';
+import { parseContactSettings, phoneDisplay } from '../../src/domain/contactSettings';
 import { serializeJson } from '../../functions/api/admin/_lib/github';
 import { HttpError } from '../../functions/api/admin/_lib/http';
 import type { Env } from '../../functions/api/admin/_lib/env';
@@ -18,6 +18,10 @@ const contact = JSON.parse(contactText);
 const admin: AdminUser = { username: 'admin', role: 'admin', admins: ['admin'], editors: ['william'], localMode: true, branch: 'main' };
 const editor: AdminUser = { ...admin, username: 'william', role: 'editor' };
 const OTHER_NUMBER = '51911111111';
+/** El número guardado se lee de contact.json: el real no se repite como literal en tests/ */
+const NUMBER: string = contact.whatsappNumber;
+const STALE = 'Las redes y los mensajes de WhatsApp cambiaron desde que los cargaste: recarga e inténtalo de nuevo';
+const BROKEN = 'Los datos de redes y WhatsApp guardados no son válidos; avisa al administrador';
 let store: MemoryStore;
 const fails = async (p: Promise<unknown>): Promise<HttpError> => {
   const e = await p.then(() => null).catch((err: unknown) => err);
@@ -54,7 +58,7 @@ describe('settings (ADR-041)', () => {
       { sha: 'sha-1', social: { youtube: 'https://www.youtube.com/@raiden' }, messages: { orderGreeting: 'Hola, quiero este pedido:' }, whatsappNumber: OTHER_NUMBER },
     );
     expect(r.commit?.message).toBe(
-      'chore(settings): actualizar redes y WhatsApp por admin\n\nredes: YouTube\nmensajes: Pedido: saludo\nnúmero de WhatsApp: +51 989 853 431 → +51 911 111 111',
+      `chore(settings): actualizar redes y WhatsApp por admin\n\nredes: YouTube\nmensajes: Pedido: saludo\nnúmero de WhatsApp: ${phoneDisplay(NUMBER)} → +51 911 111 111`,
     );
   });
 
@@ -74,7 +78,7 @@ describe('settings (ADR-041)', () => {
   });
 
   it('el editor que manda el mismo número que ya hay no es un error', async () => {
-    const r = await patchSettings({ store, user: editor }, { sha: 'sha-1', social: { tiktok: 'https://www.tiktok.com/@otra' }, whatsappNumber: contact.whatsappNumber });
+    const r = await patchSettings({ store, user: editor }, { sha: 'sha-1', social: { tiktok: 'https://www.tiktok.com/@otra' }, whatsappNumber: NUMBER });
     expect(r.commit?.message).toBe('chore(settings): actualizar redes y WhatsApp por william\n\nredes: TikTok');
   });
 
@@ -85,6 +89,7 @@ describe('settings (ADR-041)', () => {
     const stale = await fails(patchSettings({ store, user: admin }, { sha: 'sha-1', messages: { general: 'x' } }));
     expect(stale.code).toBe('conflict');
     expect(stale.status).toBe(409);
+    expect(stale.message).toBe(STALE);
     const invalid = await fails(patchSettings({ store, user: admin }, { sha: r.sha, messages: { general: 'Hola 👋' } }));
     expect(invalid.code).toBe('validation');
     expect(invalid.status).toBe(422);
@@ -127,10 +132,45 @@ describe('settings (ADR-041)', () => {
     expect(({} as Record<string, unknown>).tiktok).toBeUndefined();
   });
 
-  it('número con tipo raro → error de forma (no 403) y nada escrito', async () => {
-    const e = await fails(patchSettings({ store, user: editor }, { sha: 'sha-1', whatsappNumber: 51911111111 }));
-    expect(e.status).not.toBe(403);
+  it('número con tipo raro (número o null) → 422 con el detalle del número (no 403) y nada escrito', async () => {
+    for (const whatsappNumber of [51911111111, null]) {
+      const e = await fails(patchSettings({ store, user: editor }, { sha: 'sha-1', whatsappNumber }));
+      expect(e.status, String(whatsappNumber)).toBe(422);
+      expect(e.details).toEqual(['Número de WhatsApp: tiene que ser texto']);
+    }
     expect(store.writes).toHaveLength(0);
+  });
+
+  it('el editor con el número guardado escrito de otra forma ("+51…", con espacio final) → 403 y nada escrito', async () => {
+    for (const whatsappNumber of [`+${NUMBER}`, `${NUMBER} `]) {
+      const e = await fails(patchSettings({ store, user: editor }, { sha: 'sha-1', social: { tiktok: 'https://www.tiktok.com/@otra' }, whatsappNumber }));
+      expect(e.status, whatsappNumber).toBe(403);
+    }
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it('carrera: otro guardado entre la lectura y la escritura → 409 con el mensaje de tienda y nada escrito', async () => {
+    const read = store.read.bind(store);
+    store.read = async (path) => {
+      const file = await read(path);
+      if (file) store.files.set(path, { ...file, sha: 'sha-otro' });
+      return file;
+    };
+    const e = await fails(patchSettings({ store, user: admin }, { sha: 'sha-1', social: { tiktok: 'https://www.tiktok.com/@otra' } }));
+    expect(e.status).toBe(409);
+    expect(e.message).toBe(STALE);
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it('claves duplicadas en el cuerpo: se queda la última; si cambia el número, el editor recibe 403', async () => {
+    const body = (first: string, last: string) =>
+      JSON.parse(`{"sha":"sha-1","whatsappNumber":"${first}","social":{"tiktok":"https://www.tiktok.com/@otra"},"whatsappNumber":"${last}"}`);
+    const e = await fails(patchSettings({ store, user: editor }, body(NUMBER, OTHER_NUMBER)));
+    expect(e.status).toBe(403);
+    expect(store.writes).toHaveLength(0);
+    const r = await patchSettings({ store, user: editor }, body(OTHER_NUMBER, NUMBER));
+    expect(r.data.whatsappNumber).toBe(NUMBER);
+    expect(r.commit?.message).toBe('chore(settings): actualizar redes y WhatsApp por william\n\nredes: TikTok');
   });
 
   it('guardar el contact.json real sin cambios da exactamente el mismo texto (sin diffs espurios)', () => {
@@ -145,20 +185,23 @@ describe('settings (ADR-041)', () => {
     const broken = memoryStore({ [SETTINGS_PATH]: '{ "social": ' });
     const e = await fails(getSettings({ store: broken, user: admin }));
     expect(e.status).toBe(502);
-    expect(e.message).toBe(`El fichero ${SETTINGS_PATH} del repositorio no es JSON válido`);
+    expect(e.message).toBe(BROKEN);
+    expect(e.message).not.toMatch(/src\/|git/i);
     expect((await fails(patchSettings({ store: broken, user: admin }, { sha: 'sha-1', social: {} }))).status).toBe(502);
     expect(broken.writes).toHaveLength(0);
 
     const invalid = memoryStore({ [SETTINGS_PATH]: { ...contact, whatsappNumber: '123' } });
     const v = await fails(getSettings({ store: invalid, user: admin }));
     expect(v.status).toBe(502);
-    expect(v.message).toContain(SETTINGS_PATH);
+    expect(v.message).toBe(BROKEN);
     expect(v.details).toEqual(['Número de WhatsApp: 51 seguido de un móvil de 9 cifras que empieza por 9, sin espacios ni "+"']);
   });
 
   it('sin el fichero → 404', async () => {
     const empty = memoryStore({});
-    expect((await fails(getSettings({ store: empty, user: admin }))).status).toBe(404);
+    const e = await fails(getSettings({ store: empty, user: admin }));
+    expect(e.status).toBe(404);
+    expect(e.message).not.toMatch(/src\/|git/i);
   });
 });
 

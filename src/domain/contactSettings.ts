@@ -189,7 +189,7 @@ export function applySettingsPatch(
   if (unknown.length) return { ok: false, errors: unknown.map((k) => `campo no permitido en PATCH: ${k}`) };
   if (patch.social !== undefined && !isObj(patch.social)) return { ok: false, errors: ['social debe ser un objeto'] };
   if (patch.messages !== undefined && !isObj(patch.messages)) return { ok: false, errors: ['messages debe ser un objeto'] };
-  // Un tipo raro (número, null) es un error de forma, no un intento de cambiar el número: 400, no 403
+  // Un tipo raro (número, null) es un error de datos, no un intento de cambiar el número: 422, no 403
   if (patch.whatsappNumber !== undefined && typeof patch.whatsappNumber !== 'string') return { ok: false, errors: ['Número de WhatsApp: tiene que ser texto'] };
   const number = patch.whatsappNumber ?? current.whatsappNumber;
   if (role !== 'admin' && number !== current.whatsappNumber) return { ok: false, forbidden: true, errors: ['El número de WhatsApp solo lo cambia el administrador'] };
