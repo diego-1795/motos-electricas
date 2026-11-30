@@ -1141,3 +1141,31 @@
   font-weight: var(--fw-semibold);
   color: var(--success);
 }
+
+/* Pestaña "Redes y WhatsApp" (ADR-041): fila enlace + "Abrir" y vista previa del mensaje tal como llega */
+.adm-contact .adm-url-row {
+  align-items: flex-end;
+}
+.adm-contact .adm-url-row .btn {
+  min-height: 2.75rem;
+}
+.adm-wa-preview {
+  margin-top: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--success);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+.adm-wa-preview__label {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--fg-muted);
+}
+.adm-wa-preview__text {
+  margin: var(--s-1) 0 0;
+  font-size: var(--fs-sm);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

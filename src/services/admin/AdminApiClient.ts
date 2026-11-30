@@ -18,6 +18,9 @@ import type {
   PutBody,
   ResetPasswordBody,
   ResetPasswordResult,
+  SettingsEntry,
+  SettingsPatch,
+  SettingsWriteResult,
   UploadBody,
   UploadResult,
   WriteResult,
@@ -113,6 +116,16 @@ export class AdminApiClient {
 
   deploy(): Promise<DeployStatus> {
     return this.request<DeployStatus>('GET', '/deploy');
+  }
+
+  /** Redes, número y mensajes de WhatsApp (ADR-041): admin y editor */
+  settingsGet(): Promise<SettingsEntry> {
+    return this.request<SettingsEntry>('GET', '/settings');
+  }
+
+  /** Solo lo que cambia; el número solo lo cambia el administrador (403 para el editor). commit null si no cambia nada. */
+  settingsPatch(body: SettingsPatch): Promise<SettingsWriteResult> {
+    return this.request<SettingsWriteResult>('PATCH', '/settings', body);
   }
 
   patch<K extends AdminKind>(kind: K, slug: string, body: KindPatch<K>): Promise<WriteResult<KindData<K>>> {

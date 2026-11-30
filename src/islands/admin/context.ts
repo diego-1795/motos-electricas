@@ -59,10 +59,10 @@ export const kindLabel: Record<AdminKind, { singular: string; plural: string }> 
 };
 
 /**
- * Pestañas del panel: productos, promociones, repuestos y blog. "Promociones" no es otra colección: son los
- * productos con categoría promociones, separados de los demás en su propia pestaña (ADR-033).
+ * Pestañas del panel: productos, promociones, repuestos, blog y "Redes y WhatsApp" (ADR-041). "Promociones" no es otra
+ * colección: son los productos con categoría promociones, separados de los demás en su propia pestaña (ADR-033).
  */
-export type AdminTab = 'products' | 'promociones' | 'repuestos' | 'blog';
+export type AdminTab = 'products' | 'promociones' | 'repuestos' | 'blog' | 'contacto';
 
 export const isPromo = (p: Product): boolean => p.category === 'promociones';
 

@@ -27,6 +27,10 @@ export interface SettingsPatch {
 
 export const MODEL_PLACEHOLDER = '{modelo}';
 export const MAX_MESSAGE = 500;
+/** Etiqueta del número en los errores ("Número de WhatsApp: …"), para pintarlos junto a su campo */
+export const NUMBER_LABEL = 'Número de WhatsApp';
+/** Modelo de ejemplo de la vista previa de la consulta en el panel */
+export const PREVIEW_MODEL = { name: 'Titan Rhino', variant: 'Estándar' } as const;
 
 export const SOCIAL_LABEL: Record<SocialNetwork, string> = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube' };
 /** Posición de cada red en la web (pie y /contacto): el orden de siempre y YouTube al final. Record: TypeScript exige todas. */
@@ -132,7 +136,7 @@ export function parseContactSettings(raw: unknown): { ok: true; value: ContactSe
       else hrefs[n] = href;
     }
   }
-  if (typeof raw.whatsappNumber !== 'string' || !WHATSAPP_RE.test(raw.whatsappNumber)) errors.push('Número de WhatsApp: 51 seguido de un móvil de 9 cifras que empieza por 9, sin espacios ni "+"');
+  if (typeof raw.whatsappNumber !== 'string' || !WHATSAPP_RE.test(raw.whatsappNumber)) errors.push(`${NUMBER_LABEL}: 51 seguido de un móvil de 9 cifras que empieza por 9, sin espacios ni "+"`);
   const messages = raw.messages;
   if (!isObj(messages)) errors.push('messages debe ser un objeto');
   else {
@@ -190,7 +194,7 @@ export function applySettingsPatch(
   if (patch.social !== undefined && !isObj(patch.social)) return { ok: false, errors: ['social debe ser un objeto'] };
   if (patch.messages !== undefined && !isObj(patch.messages)) return { ok: false, errors: ['messages debe ser un objeto'] };
   // Un tipo raro (número, null) es un error de datos, no un intento de cambiar el número: 422, no 403
-  if (patch.whatsappNumber !== undefined && typeof patch.whatsappNumber !== 'string') return { ok: false, errors: ['Número de WhatsApp: tiene que ser texto'] };
+  if (patch.whatsappNumber !== undefined && typeof patch.whatsappNumber !== 'string') return { ok: false, errors: [`${NUMBER_LABEL}: tiene que ser texto`] };
   const number = patch.whatsappNumber ?? current.whatsappNumber;
   if (role !== 'admin' && number !== current.whatsappNumber) return { ok: false, forbidden: true, errors: ['El número de WhatsApp solo lo cambia el administrador'] };
   const parsed = parseContactSettings({
@@ -200,4 +204,83 @@ export function applySettingsPatch(
   });
   if (!parsed.ok) return parsed;
   return { ok: true, value: parsed.value, changes: contactChanges(current, parsed.value) };
+}
+
+/**
+ * Rellena {modelo} de la consulta con "Nombre (Versión)" o solo el nombre. La usan WhatsAppMessageBuilder (botón de
+ * cada moto) y la vista previa del panel, para que lo que se ve en el panel sea lo que llega.
+ */
+export const fillModel = (template: string, productName: string, variantName?: string): string => {
+  const model = variantName ? `${productName} (${variantName})` : productName;
+  // Con función: un "$" del nombre no se toma como patrón de reemplazo
+  return template.replace(MODEL_PLACEHOLDER, () => model);
+};
+
+/** Longitud que cuenta para el máximo (MAX_MESSAGE): sin espacios en los extremos y con saltos de línea simples */
+export const messageLength = (text: string): number => block(text).length;
+
+/** Mensaje tal como llega por WhatsApp: normalizado como al guardar y, en la consulta, con un modelo de ejemplo */
+export const messagePreview = (key: MessageKey, text: string): string => {
+  const v = block(text);
+  return key === 'inquiry' ? fillModel(v, PREVIEW_MODEL.name, PREVIEW_MODEL.variant) : v;
+};
+
+/* ---------- Formulario del panel (pestaña "Redes y WhatsApp") ---------- */
+
+/** Campos del formulario; el número repetido solo existe para el administrador cuando cambia el número */
+export type ContactField = `social.${SocialNetwork}` | `messages.${MessageKey}` | 'whatsappNumber' | 'whatsappNumberRepeat';
+
+export const NUMBER_MISMATCH = 'Los dos números no coinciden: escribe el mismo número en los dos campos';
+
+const FIELD_LABELS: [ContactField, string][] = [
+  ...SOCIAL_NETWORKS.map((n): [ContactField, string] => [`social.${n}`, SOCIAL_LABEL[n]]),
+  ...MESSAGE_KEYS.map((k): [ContactField, string] => [`messages.${k}`, MESSAGE_LABEL[k].label]),
+  ['whatsappNumber', NUMBER_LABEL],
+];
+
+/**
+ * Reparte los errores de parseContactSettings/applySettingsPatch por campo, sin la etiqueta delante ("Facebook: pon el
+ * enlace…" → social.facebook: "pon el enlace…"). Se corta por la etiqueta entera: "Pedido: saludo" lleva dos puntos.
+ */
+export function contactFieldErrors(errors: string[]): Partial<Record<ContactField, string>> {
+  const out: Partial<Record<ContactField, string>> = {};
+  for (const e of errors) {
+    if (e === NUMBER_MISMATCH) {
+      out.whatsappNumberRepeat ??= e;
+      continue;
+    }
+    const hit = FIELD_LABELS.find(([, label]) => e.startsWith(`${label}: `));
+    if (hit) out[hit[0]] ??= e.slice(hit[1].length + 2);
+  }
+  return out;
+}
+
+/**
+ * Del formulario al PATCH: valida con las mismas reglas que el servidor (parseContactSettings y applySettingsPatch) y
+ * devuelve solo lo que cambia respecto a lo guardado, ya normalizado; {} si no cambia nada. El editor nunca envía el
+ * número (se ignora lo que traiga el formulario); el administrador solo lo cambia si lo escribe dos veces igual.
+ */
+export function contactFormPatch(
+  saved: ContactSettings,
+  form: ContactSettings,
+  numberRepeat: string,
+  role: AdminRole,
+): { ok: true; patch: Omit<SettingsPatch, 'sha'> } | { ok: false; errors: string[]; fields: Partial<Record<ContactField, string>> } {
+  const number = role === 'admin' ? form.whatsappNumber.trim() : saved.whatsappNumber;
+  const numberChanged = number !== saved.whatsappNumber;
+  const parsed = parseContactSettings({ ...form, whatsappNumber: number });
+  const errors = parsed.ok ? [] : [...parsed.errors];
+  if (numberChanged && numberRepeat.trim() !== number) errors.push(NUMBER_MISMATCH);
+  if (!parsed.ok || errors.length) return { ok: false, errors, fields: contactFieldErrors(errors) };
+  const v = parsed.value;
+  const patch: Omit<SettingsPatch, 'sha'> = {};
+  const social = SOCIAL_NETWORKS.filter((n) => v.social[n] !== saved.social[n]);
+  if (social.length) patch.social = Object.fromEntries(social.map((n) => [n, v.social[n]]));
+  const messages = MESSAGE_KEYS.filter((k) => v.messages[k] !== saved.messages[k]);
+  if (messages.length) patch.messages = Object.fromEntries(messages.map((k) => [k, v.messages[k]]));
+  if (numberChanged) patch.whatsappNumber = number;
+  // La misma comprobación que hará el servidor (rol incluido) antes de enviar nada
+  const check = applySettingsPatch(saved, { sha: '', ...patch }, role);
+  if (!check.ok) return { ok: false, errors: check.errors, fields: contactFieldErrors(check.errors) };
+  return { ok: true, patch };
 }

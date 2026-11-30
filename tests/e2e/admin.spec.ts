@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { validateBlogHtml } from '../../src/domain/blogHtml';
-import type { AdminCatalog, AdminError, AdminUser, BlogEntry, BlogSummary, CatalogEntry, DeployStatus, UploadResult, WriteResult } from '../../src/domain/admin';
+import type { AdminCatalog, AdminError, AdminUser, BlogEntry, BlogSummary, CatalogEntry, DeployStatus, SettingsEntry, SettingsPatch, UploadResult, WriteResult } from '../../src/domain/admin';
+import { applySettingsPatch, phoneDisplay, type ContactSettings } from '../../src/domain/contactSettings';
 import type { Part, Product } from '../../src/domain/types';
 import { applyTexts, type ProductTexts } from '../../src/domain/textsEdit';
 import { makePart, makeProduct, premiumVariant, variant } from '../unit/fixtures';
@@ -109,6 +111,9 @@ interface MockOptions {
 }
 
 /** Contraseña que acepta el mock de /auth/login y /auth/password (como la temporal asignada por el administrador) */
+/** Redes, número y mensajes tal como están en el repositorio (ADR-041); el número real no se escribe en los tests */
+const contactJson = JSON.parse(readFileSync('src/content/settings/contact.json', 'utf8')) as ContactSettings;
+
 const MOCK_PASSWORD = 'Temporal-1234-abcd';
 
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -126,6 +131,9 @@ async function mockApi(page: Page, opts: MockOptions) {
   const commitOf = (message: string) => ({ sha: 'c0ffee', url: 'https://github.com/x/y/commit/c0ffee', message });
   let session = !opts.loggedOut;
   let mustChange = Boolean(opts.mustChange);
+  let settings: SettingsEntry = { data: clone(contactJson), sha: 'sha-settings-1', path: 'src/content/settings/contact.json' };
+  /** writeStatus 409: el primer PATCH de /settings choca con un guardado ajeno */
+  let settingsConflict = opts.writeStatus === 409;
 
   await page.route('**/api/admin/**', async (route) => {
     const req = route.request();
@@ -201,6 +209,25 @@ async function mockApi(page: Page, opts: MockOptions) {
         return json(route, 200, { ...saved, commit: commitOf(entry ? 'actualizar' : 'crear') });
       }
       return json(route, 405, { code: 'bad_request', error: 'método' });
+    }
+
+    // Redes y WhatsApp (ADR-041): los dos roles; el número solo el administrador (403 como el servidor)
+    if (path === '/settings' && method === 'GET') return json(route, 200, settings);
+    if (path === '/settings' && method === 'PATCH') {
+      const b = body as SettingsPatch;
+      if (opts.writeError) return json(route, opts.writeError.status, opts.writeError.body);
+      if (settingsConflict) {
+        settingsConflict = false;
+        // Otro usuario guardó antes: el repositorio avanza y la petición llega con el sha viejo
+        settings = { ...settings, sha: 'sha-settings-2', data: { ...settings.data, social: { ...settings.data.social, youtube: 'https://www.youtube.com/@otro' } } };
+      }
+      if (b.sha !== settings.sha) return json(route, 409, { code: 'conflict', error: 'Las redes y los mensajes de WhatsApp cambiaron desde que los cargaste: recarga e inténtalo de nuevo' });
+      // Mismas reglas que el servidor: el editor que cambia el número → 403; datos inválidos → 422; sin cambios → sin commit
+      const r = applySettingsPatch(settings.data, b, opts.role);
+      if (!r.ok) return r.forbidden ? json(route, 403, { code: 'forbidden', error: r.errors[0] }) : json(route, 422, { code: 'validation', error: 'Revisa los datos de redes y WhatsApp', details: r.errors });
+      if (!r.changes.length) return json(route, 200, { ...settings, commit: null });
+      settings = { ...settings, sha: `${settings.sha}-new`, data: r.value };
+      return json(route, 200, { ...settings, commit: commitOf('actualizar') });
     }
 
     if (method === 'GET' && path === '/me') {
@@ -378,8 +405,8 @@ test.describe('Panel de administración', () => {
     await expect(page.locator('[data-admin-new], [data-admin-editor], [data-admin-delete], [data-admin-duplicate], [data-admin-simulate]')).toHaveCount(0);
     await expect(page.locator('[data-admin-table="products"] thead th')).toHaveCount(7);
     await expect(page.locator('[data-admin-row="aguila-test"] .adm-td-actions').getByRole('button')).toHaveText(['Especificaciones', 'Textos']);
-    // Productos, Promociones (ADR-033), Repuestos y Blog (ADR-026)
-    await expect(page.getByRole('tab')).toHaveText([/Productos/, /Promociones/, /Repuestos/, 'Blog']);
+    // Productos, Promociones (ADR-033), Repuestos, Blog (ADR-026) y Redes y WhatsApp (ADR-041)
+    await expect(page.getByRole('tab')).toHaveText([/Productos/, /Promociones/, /Repuestos/, 'Blog', 'Redes y WhatsApp']);
     await expect(page.getByRole('tab', { name: 'Blog' })).toHaveCount(1);
     // La ficha oculta lleva la insignia y el interruptor marcado
     const hiddenRow = page.locator('[data-admin-row="tigre-test"]');
@@ -861,8 +888,14 @@ test.describe('Panel de administración', () => {
     await expect(page.locator('[data-admin-table="repuestos"]')).toBeVisible();
     await page.keyboard.press('ArrowRight'); // cuarta pestaña: Blog
     await expect(page.getByRole('tab', { name: 'Blog' })).toBeFocused();
+    await page.keyboard.press('ArrowRight'); // quinta: Redes y WhatsApp (ADR-041)
+    const contactTab = page.getByRole('tab', { name: 'Redes y WhatsApp' });
+    await expect(contactTab).toBeFocused();
+    await expect(page.locator('[data-admin-contact]')).toBeVisible();
     await page.keyboard.press('ArrowRight'); // circular
     await expect(page.getByRole('tab', { name: /Productos/ })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(contactTab).toBeFocused();
     await page.keyboard.press('ArrowLeft');
     await expect(page.getByRole('tab', { name: 'Blog' })).toBeFocused();
     await page.keyboard.press('ArrowLeft');
@@ -2066,5 +2099,139 @@ test.describe('Panel de administración', () => {
     await page.locator('[data-admin-preview-toggle]').click();
     await expect(page.locator('[data-admin-preview]')).toBeVisible();
     await audit('vista previa del artículo');
+  });
+
+  /* ---------- Redes y WhatsApp (ADR-041) ---------- */
+
+  const openContact = async (page: Page) => {
+    await openAdmin(page);
+    await page.getByRole('tab', { name: 'Redes y WhatsApp' }).click();
+    const panel = page.locator('[data-admin-contact]');
+    await expect(panel).toBeVisible();
+    return panel;
+  };
+
+  test('editor: Redes y WhatsApp cambia una red y un mensaje; el número no se puede tocar (ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    const panel = await openContact(page);
+    // Sin buscador ni contador: no es una colección
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Redes y WhatsApp' }).locator('.adm-tab__count')).toHaveCount(0);
+    await expect(panel.locator('[data-contact="social.tiktok"]')).toHaveValue(contactJson.social.tiktok);
+    // El número se ve (legible) pero no hay ningún control para cambiarlo
+    const number = panel.locator('[data-contact="whatsappNumber"]');
+    await expect(number).toHaveAttribute('readonly', '');
+    await expect(number).toHaveValue(phoneDisplay(contactJson.whatsappNumber));
+    await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveCount(0);
+    await expect(panel).toContainText('Solo el administrador puede cambiarlo');
+    await panel.locator('[data-contact="social.tiktok"]').fill('https://www.tiktok.com/@raiden.oficial');
+    await panel.locator('[data-contact="messages.orderGreeting"]').fill('Hola, quiero hacer este pedido:');
+    await expect(panel.locator('[data-contact-preview="orderGreeting"]')).toContainText('Hola, quiero hacer este pedido:');
+    // La consulta se ve con un modelo de ejemplo en lugar de {modelo}
+    await expect(panel.locator('[data-contact-preview="inquiry"]')).toContainText('Titan Rhino (Estándar)');
+    await expect(panel.locator('[data-contact-preview="inquiry"]')).not.toContainText('{modelo}');
+    // Cada mensaje explica dónde se usa, enlazado al campo
+    const general = panel.locator('[data-contact="messages.general"]');
+    const whereId = (await general.getAttribute('aria-describedby'))!.split(' ')[0]!;
+    await expect(page.locator(`[id="${whereId}"]`)).toContainText('Botón flotante de WhatsApp');
+    const results = await new AxeBuilder({ page }).include('[data-admin-contact]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+    await expect(page.locator('[data-admin-status]')).toContainText('Publicando');
+    const patch = calls.find((c) => c.method === 'PATCH' && c.path === '/settings')!;
+    // Solo lo que cambió, y nunca el número
+    expect(patch.body).toEqual({ sha: 'sha-settings-1', social: { tiktok: 'https://www.tiktok.com/@raiden.oficial' }, messages: { orderGreeting: 'Hola, quiero hacer este pedido:' } });
+    // El formulario parte ya de lo guardado y del sha nuevo: el siguiente cambio viaja con él
+    await panel.locator('[data-contact="social.youtube"]').fill('https://www.youtube.com/@raiden.peru');
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(2);
+    expect(calls.filter((c) => c.method === 'PATCH')[1]!.body).toEqual({ sha: 'sha-settings-1-new', social: { youtube: 'https://www.youtube.com/@raiden.peru' } });
+  });
+
+  test('un emoji en un mensaje se avisa en llano junto al campo y no se guarda (ADR-039, ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    const panel = await openContact(page);
+    const general = panel.locator('[data-contact="messages.general"]');
+    await general.fill('Hola 👋 quiero asesoría');
+    const text = 'quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»';
+    await expect(panel).toContainText(text);
+    // El error va pegado al campo y enlazado con aria-describedby
+    await expect(general).toHaveAttribute('aria-invalid', 'true');
+    const ids = (await general.getAttribute('aria-describedby'))!.split(' ');
+    const errorEl = page.locator(ids.map((id) => `[id="${id}"]`).join(', ')).filter({ hasText: text });
+    await expect(errorEl).toHaveCount(1);
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    const box = page.locator('[data-admin-contact-errors]');
+    await expect(box).toBeFocused();
+    await expect(box).toContainText(text);
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    // Una red de otro dominio también se explica junto a su campo
+    const facebook = panel.locator('[data-contact="social.facebook"]');
+    await facebook.fill('https://example.com/raiden');
+    await expect(facebook).toHaveAttribute('aria-invalid', 'true');
+    await expect(panel).toContainText('pon el enlace completo del perfil (https://www.facebook.com/…)');
+  });
+
+  test('admin: cambiar el número exige escribirlo dos veces (ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'admin' });
+    const panel = await openContact(page);
+    const number = panel.locator('[data-contact="whatsappNumber"]');
+    await expect(number).not.toHaveAttribute('readonly', '');
+    // La repetición solo se pide cuando el número cambia
+    await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveCount(0);
+    await number.fill('51911111111');
+    await panel.locator('[data-contact="whatsappNumberRepeat"]').fill('51911111112');
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect(panel).toContainText('Los dos números no coinciden');
+    await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    await panel.locator('[data-contact="whatsappNumberRepeat"]').fill('51911111111');
+    await expect(panel.locator('[data-contact-test]')).toHaveAttribute('href', /^https:\/\/api\.whatsapp\.com\/send\?phone=51911111111&text=/);
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+    expect(calls.find((c) => c.method === 'PATCH' && c.path === '/settings')!.body).toEqual({ sha: 'sha-settings-1', whatsappNumber: '51911111111' });
+    // Guardado: el número nuevo es el de partida y ya no se pide repetirlo
+    await expect(number).toHaveValue('51911111111');
+    await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveCount(0);
+    const results = await new AxeBuilder({ page }).include('[data-admin-contact]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  });
+
+  test('Redes y WhatsApp: sin cambios no envía nada y lo guardado vuelve normalizado (ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    const panel = await openContact(page);
+    const save = panel.getByRole('button', { name: 'Guardar redes y WhatsApp' });
+    await save.click();
+    await expect(page.locator('[data-admin-status]')).toContainText('Sin cambios');
+    // Espacios alrededor no cuentan como cambio
+    await panel.locator('[data-contact="messages.support"]').fill(`  ${contactJson.messages.support}  `);
+    await save.click();
+    await expect(page.locator('[data-admin-status]')).toContainText('Sin cambios');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    const tiktok = panel.locator('[data-contact="social.tiktok"]');
+    await tiktok.fill(' https://WWW.TIKTOK.COM/@raiden.oficial ');
+    await save.click();
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ sha: 'sha-settings-1', social: { tiktok: 'https://www.tiktok.com/@raiden.oficial' } });
+    await expect(tiktok).toHaveValue('https://www.tiktok.com/@raiden.oficial');
+  });
+
+  test('Redes y WhatsApp: si otro guardó antes (409) se carga lo actual y se pide repetir el cambio (ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor', writeStatus: 409 });
+    const panel = await openContact(page);
+    await panel.locator('[data-contact="social.instagram"]').fill('https://www.instagram.com/raiden.oficial/');
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    const box = page.locator('[data-admin-contact-errors]');
+    await expect(box).toContainText('cambiaron desde que los cargaste');
+    await expect(box).toContainText('repite tus cambios');
+    // Lo que guardó el otro ya está en el formulario, y lo propio se ha descartado
+    await expect(panel.locator('[data-contact="social.youtube"]')).toHaveValue('https://www.youtube.com/@otro');
+    await expect(panel.locator('[data-contact="social.instagram"]')).toHaveValue(contactJson.social.instagram);
+    await panel.locator('[data-contact="social.instagram"]').fill('https://www.instagram.com/raiden.oficial/');
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+    await expect(box).toHaveCount(0);
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)!.body).toEqual({ sha: 'sha-settings-2', social: { instagram: 'https://www.instagram.com/raiden.oficial/' } });
   });
 });

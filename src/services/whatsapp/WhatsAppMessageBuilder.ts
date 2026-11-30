@@ -1,7 +1,7 @@
 import type { Cart, CartItem, WhatsAppRequest } from '../../domain/types';
 import { cartTotal } from '../../domain/cart';
 import { formatMoney } from '../../domain/money';
-import { MODEL_PLACEHOLDER } from '../../domain/contactSettings';
+import { fillModel } from '../../domain/contactSettings';
 import { site } from '../../config/site';
 
 /**
@@ -54,9 +54,12 @@ export function buildMessage(cart: Cart, opts: Pick<WhatsAppBuilderOptions, 'gre
   return blocks.join('\n\n');
 }
 
-/** Mensaje corto para "Consultar por WhatsApp" desde una ficha de producto ({modelo} → "Nombre (Versión)") */
+/**
+ * Mensaje corto para "Consultar por WhatsApp" desde una ficha de producto ({modelo} → "Nombre (Versión)"). La regla está
+ * en fillModel, la misma que usa la vista previa del panel.
+ */
 export function buildInquiryMessage(productName: string, variantName?: string): string {
-  return site.messages.inquiry.replace(MODEL_PLACEHOLDER, variantName ? `${productName} (${variantName})` : productName);
+  return fillModel(site.messages.inquiry, productName, variantName);
 }
 
 /* ---------- Formulario de contacto (sin backend) ---------- */

@@ -13,6 +13,7 @@ import PartEditor from './PartEditor';
 import DuplicateDialog from './DuplicateDialog';
 import ConfirmDelete from './ConfirmDelete';
 import BlogPanel from './BlogPanel';
+import ContactPanel from './ContactPanel';
 import LoginForm from './LoginForm';
 import PasswordForm from './PasswordForm';
 import Modal from './Modal';
@@ -21,7 +22,7 @@ import Modal from './Modal';
  * Raíz del panel /admin (ADR-018). Carga identidad y catálogo, mantiene el estado global
  * (catálogo con sha, mensajes aria-live, último commit para el banner) y abre los diálogos.
  * Sesión (ADR-024): sin cookie válida muestra el inicio de sesión; con contraseña temporal obliga a
- * cambiarla antes de cargar nada. La pestaña Blog (ADR-023) solo existe para el administrador.
+ * cambiarla antes de cargar nada. Blog (ADR-026) y "Redes y WhatsApp" (ADR-041) son de los dos roles.
  * Toda petición pasa por AdminApiClient; las reglas de negocio viven en src/domain.
  */
 
@@ -43,7 +44,7 @@ type Dialog =
   | { type: 'password' }
   | null;
 
-const tabTitle: Record<AdminTab, string> = { products: kindLabel.products.plural, promociones: 'Promociones', repuestos: kindLabel.repuestos.plural, blog: 'Blog' };
+const tabTitle: Record<AdminTab, string> = { products: kindLabel.products.plural, promociones: 'Promociones', repuestos: kindLabel.repuestos.plural, blog: 'Blog', contacto: 'Redes y WhatsApp' };
 
 export default function AdminApp() {
   const api = adminApi;
@@ -329,8 +330,11 @@ export default function AdminApp() {
 
   const { user, catalog } = ctx;
   const isAdmin = user.role === 'admin';
-  // El blog es de los dos roles (ADR-026); al editor solo se le bloquean las fotos
-  const tabs: AdminTab[] = ['products', 'promociones', 'repuestos', 'blog'];
+  // El blog es de los dos roles (ADR-026; al editor solo se le bloquean las fotos), y "Redes y WhatsApp" también
+  // (ADR-041; al editor solo se le bloquea el número)
+  const tabs: AdminTab[] = ['products', 'promociones', 'repuestos', 'blog', 'contacto'];
+  // Blog y "Redes y WhatsApp" no son colecciones del catálogo: sin contador ni buscador
+  const isCollection = (k: AdminTab) => k !== 'blog' && k !== 'contacto';
   const catalogTab: AdminKind = tab === 'repuestos' ? 'repuestos' : 'products';
   // Productos y Promociones son la misma colección repartida por categoría (ADR-033)
   const entriesOf = (k: AdminTab): CatalogEntry<Product | Part>[] =>
@@ -388,7 +392,7 @@ export default function AdminApp() {
         <div class="adm-toolbar">
           <div class="tabs adm-tabs" role="tablist" aria-label="Colecciones" onKeyDown={onTabKey}>
             {tabs.map((k) => {
-              const n = k === 'blog' ? null : entriesOf(k).length;
+              const n = isCollection(k) ? entriesOf(k).length : null;
               return (
                 <button
                   key={k}
@@ -407,7 +411,7 @@ export default function AdminApp() {
               );
             })}
           </div>
-          {tab !== 'blog' && (
+          {isCollection(tab) && (
             <div class="adm-toolbar__right">
               <input
                 type="search"
@@ -429,6 +433,8 @@ export default function AdminApp() {
         <section id={`adm-panel-${tab}`} role="tabpanel" aria-labelledby={`adm-tab-${tab}`} tabIndex={0} class="adm-tabpanel">
           {tab === 'blog' ? (
             <BlogPanel />
+          ) : tab === 'contacto' ? (
+            <ContactPanel />
           ) : (
             <CatalogTable
               kind={catalogTab}

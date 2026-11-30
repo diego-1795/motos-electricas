@@ -2,9 +2,17 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { site } from '../../src/config/site';
 import {
+  MAX_MESSAGE,
+  NUMBER_MISMATCH,
+  PREVIEW_MODEL,
   SOCIAL_NETWORKS,
   applySettingsPatch,
   contactChanges,
+  contactFieldErrors,
+  contactFormPatch,
+  fillModel,
+  messageLength,
+  messagePreview,
   hasEmoji,
   parseContactSettings,
   phoneDisplay,
@@ -206,5 +214,93 @@ describe('socialLinks (pie y /contacto)', () => {
   it('mantiene el orden de siempre (Instagram, Facebook, TikTok) con YouTube al final y cubre todas las redes', () => {
     expect(socialLinks(all).map((l) => l.label)).toEqual(['Instagram', 'Facebook', 'TikTok', 'YouTube']);
     expect(socialLinks(all).map((l) => l.network).sort()).toEqual([...SOCIAL_NETWORKS].sort());
+  });
+});
+
+describe('formulario de la pestaña Redes y WhatsApp', () => {
+  it('fillModel rellena {modelo} con "Nombre (Versión)" o solo el nombre, como la ficha', () => {
+    expect(fillModel('Me interesa {modelo}.', 'Titan Rhino', 'Estándar')).toBe('Me interesa Titan Rhino (Estándar).');
+    expect(fillModel('Me interesa {modelo}.', 'Titan Rhino')).toBe('Me interesa Titan Rhino.');
+    // Un "$" en el nombre no es un patrón de reemplazo
+    expect(fillModel('Me interesa {modelo}.', 'Modelo $&')).toBe('Me interesa Modelo $&.');
+  });
+  it('messagePreview: el texto tal como llega (sin espacios en los extremos) y la consulta con el modelo de ejemplo', () => {
+    expect(messagePreview('general', '  Hola,\r\nquiero asesoría.  ')).toBe('Hola,\nquiero asesoría.');
+    expect(messagePreview('inquiry', 'Me interesa {modelo}.')).toBe(`Me interesa ${PREVIEW_MODEL.name} (${PREVIEW_MODEL.variant}).`);
+    expect(messagePreview('support', 'Modelo: {modelo}')).toBe('Modelo: {modelo}');
+  });
+  it('messageLength cuenta como el máximo: sin espacios en los extremos y CRLF como un salto', () => {
+    expect(messageLength('  ab\r\ncd  ')).toBe(5);
+    expect(messageLength('x'.repeat(MAX_MESSAGE))).toBe(MAX_MESSAGE);
+  });
+
+  const form = (f: (s: ContactSettings) => void = () => {}) => {
+    const s = ok();
+    f(s);
+    return s;
+  };
+
+  it('sin cambios (o solo espacios alrededor) → patch vacío', () => {
+    expect(contactFormPatch(ok(), ok(), '', 'editor')).toEqual({ ok: true, patch: {} });
+    const r = contactFormPatch(ok(), form((s) => (s.messages.support = `  ${s.messages.support}\n`)), '', 'admin');
+    expect(r).toEqual({ ok: true, patch: {} });
+  });
+  it('envía solo lo que cambia, ya normalizado', () => {
+    const r = contactFormPatch(
+      ok(),
+      form((s) => {
+        s.social.tiktok = ' https://WWW.TIKTOK.COM/@raiden.oficial ';
+        s.messages.orderGreeting = 'Hola, quiero hacer este pedido: ';
+      }),
+      '',
+      'editor',
+    );
+    expect(r).toEqual({ ok: true, patch: { social: { tiktok: 'https://www.tiktok.com/@raiden.oficial' }, messages: { orderGreeting: 'Hola, quiero hacer este pedido:' } } });
+  });
+  it('vaciar una red es un cambio', () => {
+    expect(contactFormPatch(ok(), form((s) => (s.social.facebook = '')), '', 'editor')).toEqual({ ok: true, patch: { social: { facebook: '' } } });
+  });
+  it('el editor nunca envía el número, aunque el formulario traiga otro', () => {
+    const r = contactFormPatch(ok(), form((s) => (s.whatsappNumber = '51911111111')), '51911111111', 'editor');
+    expect(r).toEqual({ ok: true, patch: {} });
+  });
+  it('el admin cambia el número solo si lo repite igual', () => {
+    const changed = form((s) => (s.whatsappNumber = '51911111111'));
+    const bad = contactFormPatch(ok(), changed, '51911111112', 'admin');
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      expect(bad.errors).toEqual([NUMBER_MISMATCH]);
+      expect(bad.fields).toEqual({ whatsappNumberRepeat: NUMBER_MISMATCH });
+    }
+    expect(contactFormPatch(ok(), changed, '', 'admin').ok).toBe(false);
+    expect(contactFormPatch(ok(), changed, '51911111111', 'admin')).toEqual({ ok: true, patch: { whatsappNumber: '51911111111' } });
+    // Sin cambiar el número no hace falta repetirlo
+    expect(contactFormPatch(ok(), ok(), '', 'admin')).toEqual({ ok: true, patch: {} });
+  });
+  it('los errores salen por campo, en llano y sin la etiqueta delante', () => {
+    const r = contactFormPatch(
+      ok(),
+      form((s) => {
+        s.social.facebook = 'https://example.com/raiden';
+        s.messages.general = 'Hola 👋';
+        s.messages.orderGreeting = '';
+        s.whatsappNumber = '5191';
+      }),
+      '5191',
+      'admin',
+    );
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.fields['social.facebook']).toBe('pon el enlace completo del perfil (https://www.facebook.com/…)');
+    expect(r.fields['messages.general']).toBe('quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»');
+    // La etiqueta "Pedido: saludo" lleva dos puntos: se corta por la etiqueta, no por el primer ":"
+    expect(r.fields['messages.orderGreeting']).toBe('es obligatorio');
+    expect(r.fields.whatsappNumber).toMatch(/^51 seguido de un móvil de 9 cifras/);
+    expect(r.fields.whatsappNumberRepeat).toBeUndefined();
+    expect(r.errors).toHaveLength(4);
+    expect(r.errors[0]).toMatch(/^Facebook: /);
+  });
+  it('contactFieldErrors deja fuera de los campos lo que no es de ninguno', () => {
+    expect(contactFieldErrors(['campo no permitido: x', 'Instagram: pon el enlace'])).toEqual({ 'social.instagram': 'pon el enlace' });
   });
 });
