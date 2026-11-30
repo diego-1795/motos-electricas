@@ -278,6 +278,12 @@ export function applySettingsPatch(
 
 > El ejemplo del mensaje de error del número no lleva un número real a propósito: el guardarraíl de la CI rechaza cualquier `519XXXXXXXX` en `src` fuera de los ficheros permitidos.
 
+> **Implementado con cambios tras la revisión** (el código de `src/domain/contactSettings.ts` manda sobre este borrador):
+> - El error de emoji nombra los caracteres: "quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»".
+> - Las redes se guardan normalizadas (`u.href`) y exigen `https://` escrito, sin usuario, contraseña ni puerto.
+> - `HIDDEN` es la misma regex que en `textsEdit.ts`: incluye los invisibles de ancho cero y el guion blando. Se admiten saltos de línea y tabulador.
+> - En la consulta, `{modelo}` debe aparecer una vez y con esa forma exacta, que es la que sustituye el builder (Tarea 3). En los demás mensajes, cualquier variante (`{Modelo}`, `{ modelo }`) es un error.
+
 - [ ] **Paso 4: comprobar que pasa**
 
 Ejecuta: `npx vitest run tests/unit/contactSettings.test.ts`
@@ -795,7 +801,7 @@ Tests:
     await page.getByRole('tab', { name: 'Redes y WhatsApp' }).click();
     const panel = page.locator('[data-admin-contact]');
     await panel.locator('[data-contact="messages.general"]').fill('Hola 👋 quiero asesoría');
-    await expect(panel).toContainText('quita los emojis, en WhatsApp Web se ven como «�»');
+    await expect(panel).toContainText('quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»');
     await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
   });

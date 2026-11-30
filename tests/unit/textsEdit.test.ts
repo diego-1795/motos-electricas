@@ -93,6 +93,14 @@ describe('textsEdit (ADR-040)', () => {
     expect(textsErrors({ ...textsOf(p), description: 'Línea\tcon tabulador\ny salto' }, names(p))).toEqual([]);
   });
 
+  it('rechaza invisibles de ancho cero y el guion blando', () => {
+    const p = makeProduct();
+    for (const bad of ['Bi\u200Bci', 'Bi\u200Dci', 'Bi\u200Eci', 'Bi\u2060ci', 'Bi\uFEFFci', 'Bi\u00ADci']) {
+      // En la descripción (varias líneas) llegan intactos; en los campos de una línea el FEFF ya se colapsa como espacio
+      expect(textsErrors({ ...textsOf(p), description: bad }, names(p)), JSON.stringify(bad)).toEqual(['Descripción: tiene caracteres no permitidos']);
+    }
+  });
+
   it('textsChanges nombra lo que cambia para el commit', () => {
     const p = makeProduct({ variants: [variant()] });
     const after = applyTexts(p, { ...textsOf(p), description: 'Nueva', highlights: ['A'], seo: { title: 'T', description: '' }, variantDescriptions: { estandar: '400 W' } });

@@ -41,8 +41,11 @@ export const SEO_TITLE_IDEAL = 60;
 
 const TEXT_KEYS = new Set(['subtitle', 'claim', 'description', 'variantDescriptions', 'highlights', 'technology', 'faqs', 'seo']);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-/** Caracteres de control e invisibles de dirección (no tabulador ni saltos): ensucian el JSON y la página */
-const HIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/;
+/**
+ * Caracteres de control, invisibles de dirección y de ancho cero, incluido el guion blando (no tabulador ni
+ * saltos): ensucian el JSON y la página. Misma regla que HIDDEN en contactSettings.ts.
+ */
+const HIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/;
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const block = (s: string) => s.replace(/\r\n?/g, '\n').trim();
 
