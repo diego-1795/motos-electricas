@@ -718,3 +718,17 @@ Desaparecen los iconos por tipo de repuesto (`accessoryIcon`). `tests/unit/whats
 - Diego y William cambian redes y mensajes sin tocar código; el número solo lo cambia el administrador. Cada guardado es un commit y un build (unos 3 minutos).
 - Un `contact.json` inválido editado a mano rompe el build, así que nunca llega a producción.
 - **Orden del despliegue (corrige el plan):** `PUBLIC_WHATSAPP_NUMBER` se borra de Cloudflare Pages (Production y Preview) **después** de desplegar esta rama, no antes. El código nuevo ya no la lee, así que dejarla no hace daño; si se borra antes y se lanza otro build del `main` antiguo, ese build usaría el número por defecto de `site.ts`, el mismo de hoy. Borrarla después es lo seguro.
+
+## ADR-042 — Los fallos del almacén salen en lenguaje de tienda; el detalle técnico, al log
+
+**Fecha:** 2026-11-30 · **Estado:** aceptada; matiza ADR-026 en los fallos del almacén
+
+**Contexto.** La auditoría final de `feat/textos-y-contacto` vio que, cuando GitHub fallaba con algo que no era un conflicto, el panel recibía el mensaje técnico del almacén tal cual: la ruta del fichero, el repositorio, la rama o "GitHub rechazó el token (401): revisa GITHUB_TOKEN…". Varias pantallas (carga del catálogo y del blog, borrar, editores) muestran el mensaje del servidor sin filtrar, así que William podía verlo en productos, repuestos, blog y redes. Los `_lib` solo traducían el 409.
+
+**Decisión.**
+- `StoreError` (`functions/api/admin/_lib/http.ts`) separa el detalle técnico (`message`) del aviso para la tienda (`publicMessage`). `NotFoundError` y `UpstreamError` del almacén (`github.ts`) heredan de ella.
+- Avisos: al leer, "No se han podido cargar los datos ahora mismo; inténtalo en unos minutos y, si sigue, avisa al administrador"; al guardar o borrar, "No se han podido guardar los cambios ahora mismo; …"; si falta algo (404), "No se ha encontrado lo que buscas; recarga la página y, si sigue, avisa al administrador".
+- `errorResponse` registra el detalle con `console.error` (log de Cloudflare Pages) y responde con el aviso. Se mantienen el código (`upstream`, `not_found`) y el estado HTTP (502, 404); el 409 sigue con el mensaje que le dan los `_lib`.
+- `tests/unit/admin-store-errors.test.ts` comprueba que la respuesta no lleva `GITHUB_TOKEN`, "github", el repositorio, la rama ni la ruta, y que el log sí.
+
+**Consecuencias.** El administrador ya no ve el detalle de GitHub en el aviso del panel ("Detalle:" muestra el mismo aviso llano); para diagnosticar, mira el log de la función en Cloudflare Pages. Quedan fuera, con rutas en el texto: los `notFound`/`upstream` propios de `handlers.ts` y `blog.ts` (ficha o artículo inexistente, JSON o frontmatter roto) y `configError` (nombra `GITHUB_TOKEN`).
