@@ -27,7 +27,23 @@ import { safeHttpUrl, useAdmin } from './context';
 type Phase = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; entry: SettingsEntry };
 
 const NO_CHANGES = 'Sin cambios: las redes y los mensajes ya eran esos';
-const STALE_SETTINGS = 'Se ha cargado la versión actual: repite tus cambios.';
+const STALE_SETTINGS = 'Alguien guardó las redes o los mensajes mientras editabas. Ya tienes aquí la versión actual: repite tus cambios.';
+
+/**
+ * Deja solo las cifras en el propio campo, no solo en el estado: si el filtrado deja el mismo valor (p. ej. "519" + "a"),
+ * Preact no vuelve a pintar el input y la letra se quedaría a la vista. El cursor se queda donde estaba.
+ */
+const digitsOnly = (input: HTMLInputElement): string => {
+  const raw = input.value;
+  const digits = raw.replace(/\D/g, '');
+  if (digits !== raw) {
+    const caret = input.selectionStart ?? raw.length;
+    const at = raw.slice(0, caret).replace(/\D/g, '').length;
+    input.value = digits;
+    input.setSelectionRange(at, at);
+  }
+  return digits;
+};
 
 const copy = (s: ContactSettings): ContactSettings => ({ social: { ...s.social }, messages: { ...s.messages }, whatsappNumber: s.whatsappNumber });
 
@@ -128,10 +144,10 @@ export default function ContactPanel() {
       else notify(NO_CHANGES);
     } catch (err) {
       if (err instanceof AdminApiError && err.status === 409) {
-        // Otro guardado se adelantó: se carga lo actual (lo escrito aquí partía de la versión vieja)
-        notify(err.message, 'error');
-        setErrors([err.message, STALE_SETTINGS]);
-        void load(true);
+        // Otro guardado se adelantó: se carga lo actual (lo escrito aquí partía de la versión vieja). Un solo aviso, el
+        // de la caja; "Guardar" sigue desactivado hasta tener la versión actual y su sha.
+        setErrors([STALE_SETTINGS]);
+        await load(true);
       } else {
         const msg = handleError(err);
         setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
@@ -254,7 +270,10 @@ export default function ContactPanel() {
                     inputMode="numeric"
                     autoComplete="off"
                     value={form.whatsappNumber}
-                    onInput={(e) => setForm((f) => f && { ...f, whatsappNumber: (e.target as HTMLInputElement).value.replace(/\D/g, '') })}
+                    onInput={(e) => {
+                      const digits = digitsOnly(e.currentTarget);
+                      setForm((f) => f && { ...f, whatsappNumber: digits });
+                    }}
                     aria-invalid={fields.whatsappNumber ? true : undefined}
                     aria-describedby={describedBy(`${idOf('whatsappNumber')}-d`, fields.whatsappNumber && `${idOf('whatsappNumber')}-e`)}
                     data-contact="whatsappNumber"
@@ -276,7 +295,7 @@ export default function ContactPanel() {
                       inputMode="numeric"
                       autoComplete="off"
                       value={repeat}
-                      onInput={(e) => setRepeat((e.target as HTMLInputElement).value.replace(/\D/g, ''))}
+                      onInput={(e) => setRepeat(digitsOnly(e.currentTarget))}
                       aria-invalid={fieldError('whatsappNumberRepeat') ? true : undefined}
                       aria-describedby={describedBy(fieldError('whatsappNumberRepeat') && `${idOf('whatsappNumberRepeat')}-e`)}
                       data-contact="whatsappNumberRepeat"

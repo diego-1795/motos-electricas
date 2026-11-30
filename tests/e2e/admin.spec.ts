@@ -110,10 +110,10 @@ interface MockOptions {
   mustChange?: boolean;
 }
 
-/** Contraseña que acepta el mock de /auth/login y /auth/password (como la temporal asignada por el administrador) */
 /** Redes, número y mensajes tal como están en el repositorio (ADR-041); el número real no se escribe en los tests */
 const contactJson = JSON.parse(readFileSync('src/content/settings/contact.json', 'utf8')) as ContactSettings;
 
+/** Contraseña que acepta el mock de /auth/login y /auth/password (como la temporal asignada por el administrador) */
 const MOCK_PASSWORD = 'Temporal-1234-abcd';
 
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -2186,6 +2186,17 @@ test.describe('Panel de administración', () => {
     await expect(panel).toContainText('Los dos números no coinciden');
     await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveAttribute('aria-invalid', 'true');
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    const mismatch = await new AxeBuilder({ page }).include('[data-admin-contact]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(mismatch.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    // Solo cifras a la vista, en los dos campos: una letra tecleada no se queda en el campo
+    const repeat = panel.locator('[data-contact="whatsappNumberRepeat"]');
+    await repeat.fill('519');
+    await repeat.pressSequentially('a');
+    await expect(repeat).toHaveValue('519');
+    await repeat.pressSequentially('-1');
+    await expect(repeat).toHaveValue('5191');
+    await number.pressSequentially('x');
+    await expect(number).toHaveValue('51911111111');
     await panel.locator('[data-contact="whatsappNumberRepeat"]').fill('51911111111');
     await expect(panel.locator('[data-contact-test]')).toHaveAttribute('href', /^https:\/\/api\.whatsapp\.com\/send\?phone=51911111111&text=/);
     await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
@@ -2223,8 +2234,10 @@ test.describe('Panel de administración', () => {
     await panel.locator('[data-contact="social.instagram"]').fill('https://www.instagram.com/raiden.oficial/');
     await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
     const box = page.locator('[data-admin-contact-errors]');
-    await expect(box).toContainText('cambiaron desde que los cargaste');
-    await expect(box).toContainText('repite tus cambios');
+    // Un solo aviso (el de la caja), sin pedir que se recargue: la recarga ya está hecha
+    await expect(box).toContainText('Ya tienes aquí la versión actual: repite tus cambios');
+    await expect(box).not.toContainText('recarga');
+    await expect(page.locator('[data-admin-alert]')).toHaveText('');
     // Lo que guardó el otro ya está en el formulario, y lo propio se ha descartado
     await expect(panel.locator('[data-contact="social.youtube"]')).toHaveValue('https://www.youtube.com/@otro');
     await expect(panel.locator('[data-contact="social.instagram"]')).toHaveValue(contactJson.social.instagram);
