@@ -104,8 +104,8 @@ El dominio `*.pages.dev` sigue activo tras añadir el dominio propio y sirve el 
 ## 5. Preview deployments por rama
 
 - Cada push a una rama distinta de `main` genera un deploy en `https://<hash>.motos-electricas.pages.dev` y un alias estable `https://<rama>.motos-electricas.pages.dev`.
-- Mientras no se definan las variables del entorno Preview, dejar Settings → Builds → Branch control → "Preview branches: **None**": una preview sin variables se construye con `raiden.example.com` y el número de WhatsApp por defecto, y gasta builds.
-- Cuando se quieran previews: definir las variables de Preview (número de pruebas, `PUBLIC_SITE_URL` de la preview) y pasar a "Custom" incluyendo `feat/*`, `fix/*`, `content/*` y excluyendo `renovate/*` y `dependabot/*`.
+- Mientras no se definan las variables del entorno Preview, dejar Settings → Builds → Branch control → "Preview branches: **None**": una preview sin variables se construye con `raiden.example.com` y gasta builds. El número de WhatsApp sale siempre de `contact.json` (ADR-041), así que una prueba de WhatsApp en una preview llega a la tienda.
+- Cuando se quieran previews: definir las variables de Preview (`PUBLIC_SITE_URL` de la preview) y pasar a "Custom" incluyendo `feat/*`, `fix/*`, `content/*` y excluyendo `renovate/*` y `dependabot/*`.
 - Las previews son públicas y **no** llevan `noindex` automático (ver §4); su canónica apunta a su propia `PUBLIC_SITE_URL`. Si se quiere que no sean accesibles, protegerlas con Cloudflare Access (gratis hasta 50 usuarios). **Estado (2026-11-22):** la política de Access de las previews está activada: las URLs por despliegue `https://<hash>.motos-electricas.pages.dev` redirigen al login de `motos-electricas-pages.cloudflareaccess.com`; la de producción (`motos-electricas.pages.dev`) y el dominio propio siguen públicos.
 - La URL del preview se publica automáticamente como comentario en la PR mediante la integración de GitHub.
 

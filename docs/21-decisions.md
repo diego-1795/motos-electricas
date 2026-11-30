@@ -717,4 +717,4 @@ Desaparecen los iconos por tipo de repuesto (`accessoryIcon`). `tests/unit/whats
 **Consecuencias.**
 - Diego y William cambian redes y mensajes sin tocar código; el número solo lo cambia el administrador. Cada guardado es un commit y un build (unos 3 minutos).
 - Un `contact.json` inválido editado a mano rompe el build, así que nunca llega a producción.
-- **Orden del despliegue (corrige el plan):** `PUBLIC_WHATSAPP_NUMBER` se borra de Cloudflare Pages (Production y Preview) **después** de desplegar esta rama, no antes. El código nuevo ya no la lee, así que dejarla no hace daño; si se borra antes y se lanza otro build del `main` antiguo, ese build fallaría.
+- **Orden del despliegue (corrige el plan):** `PUBLIC_WHATSAPP_NUMBER` se borra de Cloudflare Pages (Production y Preview) **después** de desplegar esta rama, no antes. El código nuevo ya no la lee, así que dejarla no hace daño; si se borra antes y se lanza otro build del `main` antiguo, ese build usaría el número por defecto de `site.ts`, el mismo de hoy. Borrarla después es lo seguro.
