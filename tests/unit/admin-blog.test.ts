@@ -102,14 +102,18 @@ describe('lectura', () => {
     expect((await fails(getPost(asAdmin(), 'no-existe'))).status).toBe(404);
   });
 
-  it('un artículo del repo que no pasa el esquema o cuyo YAML no se entiende → 502 con el fichero señalado', async () => {
+  it('un artículo del repo que no pasa el esquema o cuyo YAML no se entiende → 502 con su dirección; el fichero, al log (ADR-042)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     store.files.set(blogPath('roto'), { path: blogPath('roto'), sha: 'sha-x', content: '---\ntitle: "x"\n---\ncuerpo' });
     const err = await fails(getPost(asAdmin(), 'roto'));
     expect(err).toMatchObject({ status: 502, code: 'upstream' });
-    expect(err.message).toContain(blogPath('roto'));
+    expect(err.message).toContain('/blog/roto');
+    expect(log.mock.calls.flat().join(' ')).toContain(blogPath('roto'));
     store.files.set(blogPath('yaml'), { path: blogPath('yaml'), sha: 'sha-y', content: '---\ntitle: |\n  multi\n---\ncuerpo' });
-    expect((await fails(getPost(asAdmin(), 'yaml'))).message).toMatch(/frontmatter/);
+    expect((await fails(getPost(asAdmin(), 'yaml'))).message).toContain('/blog/yaml');
+    expect(log.mock.calls.flat().join(' ')).toMatch(/frontmatter/);
     expect((await fails(listPosts(asAdmin()))).status).toBe(502);
+    log.mockRestore();
   });
 });
 

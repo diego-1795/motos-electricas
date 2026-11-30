@@ -5,7 +5,7 @@ import { parsePost } from '../../../../src/content/schemas';
 import type { ContentStore, ListedFile } from './github';
 import type { HandlerContext } from './handlers';
 import { DIRS } from './handlers';
-import { badRequest, conflict, forbidden, isPlainObject, notFound, upstream, validation } from './http';
+import { badRequest, conflict, forbidden, isPlainObject, notFound, upstream, validation, type HttpError } from './http';
 
 /**
  * Handlers del blog (ADR-023): artículos Markdown de src/content/blog/<slug>.md, solo para el rol admin.
@@ -41,19 +41,32 @@ function requireBlog(ctx: Pick<HandlerContext, 'user'>): void {
 const sameImage = (a: BlogFrontmatter['image'], b: BlogFrontmatter['image']): boolean =>
   a === b || (!!a && !!b && a.src === b.src && a.alt === b.alt && a.width === b.width && a.height === b.height);
 
-/** Lee y valida un artículo del repositorio; un fichero que no pasa el esquema del build se señala como 502 (se corrige por git). */
+/** 404 de un artículo que ya no está (otra persona lo borró): la ruta, al log (ADR-042). */
+function postNotFound(slug: string): HttpError {
+  console.error(`[admin] no existe ${blogPath(slug)} en el repositorio`);
+  return notFound('No se ha encontrado este artículo: puede que lo hayan borrado. Recarga la página');
+}
+
+/**
+ * Lee y valida un artículo del repositorio; un fichero que no pasa el esquema del build es un 502 (se corrige
+ * por git). La tienda ve la dirección pública del artículo y el aviso en llano; la ruta y el motivo van al log.
+ */
 async function readPost(store: ContentStore, slug: string): Promise<BlogEntry> {
   const path = blogPath(slug);
   const file = await store.read(path);
-  if (!file) throw notFound(`No existe el artículo ${slug}`);
+  if (!file) throw postNotFound(slug);
   let parsed: { data: Record<string, unknown>; body: string };
   try {
     parsed = parseFrontmatter(file.content);
   } catch (e) {
-    throw upstream(`El artículo ${path} tiene un frontmatter que el panel no entiende: ${e instanceof FrontmatterError ? e.message : 'formato no admitido'}. Corrígelo por git.`);
+    console.error(`[admin] ${path} tiene un frontmatter que el panel no entiende (corrígelo por git):`, e instanceof FrontmatterError ? e.message : 'formato no admitido');
+    throw upstream(`El artículo /blog/${slug} tiene un formato que el panel no entiende; avisa al administrador`);
   }
   const r = parsePost(slug, parsed.data, parsed.body);
-  if (!r.ok) throw upstream(`El artículo ${path} del repositorio no pasa la validación del build; corrígelo por git`, r.errors);
+  if (!r.ok) {
+    console.error(`[admin] ${path} no pasa la validación del build (corrígelo por git):`, r.errors.join('; '));
+    throw upstream(`El artículo /blog/${slug} guardado no es válido; avisa al administrador`, r.errors);
+  }
   return { slug, frontmatter: r.value.frontmatter, body: r.value.body, sha: file.sha, path };
 }
 
@@ -117,7 +130,7 @@ export async function putPost(ctx: HandlerContext, slug: string, body: unknown):
   if (!parsed.ok) throw validation(`El artículo ${slug} no es válido`, parsed.errors);
 
   if (creating && existing) throw conflict(`Ya existe un artículo con la dirección /blog/${slug}: elige otra`);
-  if (!creating && !existing) throw notFound(`No existe el artículo ${slug}`);
+  if (!creating && !existing) throw postNotFound(slug);
   if (!creating && existing && existing.sha !== sha) throw staleSha(slug);
 
   // ADR-026: el editor escribe artículos pero no toca la foto (ni ponerla, ni cambiarla, ni quitarla)
@@ -139,7 +152,7 @@ export async function deletePost(ctx: HandlerContext, slug: string, body: unknow
   const reason = optionalReason(body);
   const path = blogPath(slug);
   const existing = (await listPostFiles(ctx.store)).find((f) => f.path === path);
-  if (!existing) throw notFound(`No existe el artículo ${slug}`);
+  if (!existing) throw postNotFound(slug);
   if (existing.sha !== body.sha) throw staleSha(slug);
   // Nadie referencia a un artículo (es una hoja): no hay comprobación de referencias como en el catálogo.
   const { commit } = await ctx.store.remove(path, commitMessage('borrar', slug, ctx.user.username, { reason }, 'blog'), body.sha);

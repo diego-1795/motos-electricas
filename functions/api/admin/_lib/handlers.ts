@@ -16,7 +16,7 @@ import type { Part, Product } from '../../../../src/domain/types';
 import { parsePart, parseProduct, type ParseResult } from '../../../../src/content/schemas';
 import type { Env } from './env';
 import { serializeJson, type ContentStore, type ListedFile } from './github';
-import { badRequest, conflict, forbidden, isPlainObject, notFound, upstream, validation } from './http';
+import { badRequest, conflict, forbidden, isPlainObject, notFound, upstream, validation, type HttpError } from './http';
 import { publicUser } from './user';
 
 /**
@@ -51,17 +51,28 @@ export function me(ctx: Pick<HandlerContext, 'user'>): AdminUser {
   return publicUser(ctx.user);
 }
 
+// Avisos en lenguaje de tienda (ADR-042): sin rutas, git ni sha; lo técnico va al log de Pages
+const ENTRY_BROKEN = 'Hay una ficha del catálogo guardada con datos que el panel no entiende; avisa al administrador';
+const ENTRY_EXISTS = 'Ya hay una ficha con esa dirección: elige otra';
+
+/** 404 de una ficha que ya no está (otra persona la borró): la ruta, al log. */
+function entryNotFound(path: string): HttpError {
+  console.error(`[admin] no existe ${path} en el repositorio`);
+  return notFound('No se ha encontrado esta ficha: puede que la hayan borrado. Recarga la página');
+}
+
 function parseStored<T>(path: string, content: string): T {
   try {
     return JSON.parse(content) as T;
   } catch {
-    throw upstream(`El fichero ${path} del repositorio no es JSON válido`);
+    console.error(`[admin] ${path} no es JSON válido`);
+    throw upstream(ENTRY_BROKEN);
   }
 }
 
 async function readEntry<T>(store: ContentStore, path: string): Promise<CatalogEntry<T>> {
   const file = await store.read(path);
-  if (!file) throw notFound(`No existe ${path} en el repositorio`);
+  if (!file) throw entryNotFound(path);
   return { data: parseStored<T>(path, file.content), sha: file.sha, path: file.path };
 }
 
@@ -93,7 +104,7 @@ function optionalReason(body: Record<string, unknown>): string | undefined {
   return body.reason;
 }
 
-const staleSha = (path: string) => conflict(`La ficha ${path} cambió desde que la cargaste: recarga e inténtalo de nuevo`);
+const staleSha = () => conflict('Esta ficha cambió desde que la cargaste: recarga e inténtalo de nuevo');
 
 export async function patchEntry<K extends AdminKind>(ctx: HandlerContext, kind: K, slug: string, body: unknown): Promise<PatchResponse<Entity<K>>> {
   if (!canPerform(ctx.user.role, 'patch')) throw forbidden();
@@ -103,7 +114,7 @@ export async function patchEntry<K extends AdminKind>(ctx: HandlerContext, kind:
 
   const path = pathOf(kind, slug);
   const current = await readEntry<Entity<K>>(ctx.store, path);
-  if (sha !== current.sha) throw staleSha(path);
+  if (sha !== current.sha) throw staleSha();
 
   const result =
     kind === 'products'
@@ -166,9 +177,9 @@ export async function putEntry<K extends AdminKind>(ctx: HandlerContext, kind: K
   // Mismo criterio que el PATCH: `hidden` solo se persiste cuando es true (ausente = visible).
   if (parsed.value.hidden === false) delete parsed.value.hidden;
 
-  if (creating && existing) throw conflict(`Ya existe ${path}: carga la ficha y guárdala con su sha para actualizarla`);
-  if (!creating && !existing) throw notFound(`No existe ${path} en el repositorio`);
-  if (!creating && existing && existing.sha !== sha) throw staleSha(path);
+  if (creating && existing) throw conflict(ENTRY_EXISTS);
+  if (!creating && !existing) throw entryNotFound(path);
+  if (!creating && existing && existing.sha !== sha) throw staleSha();
 
   const message = commitMessage(creating ? 'crear' : 'actualizar', slug, ctx.user.username, { reason });
   const written = await ctx.store.write(path, serializeJson(parsed.value), message, sha);
@@ -198,8 +209,8 @@ export async function deleteEntry(ctx: HandlerContext, kind: AdminKind, slug: st
   const path = pathOf(kind, slug);
   const catalog = await getCatalog(ctx);
   const target = catalog[kind].find((e) => e.path === path);
-  if (!target) throw notFound(`No existe ${path} en el repositorio`);
-  if (target.sha !== sha) throw staleSha(path);
+  if (!target) throw entryNotFound(path);
+  if (target.sha !== sha) throw staleSha();
 
   const refs = referencesTo(kind, slug, catalog);
   if (refs.length) {
