@@ -90,13 +90,14 @@ describe('parseContactSettings', () => {
     expect(errorsOf({ ...ok(), messages: { ...m, inquiry: 'Hola' } })).toEqual(['Consulta de un modelo: tiene que llevar {modelo} una vez']);
     expect(errorsOf({ ...ok(), messages: { ...m, inquiry: '{modelo} y {modelo}' } })).toHaveLength(1);
   });
+  // ☀ y no ★: ★ (U+2605) cuenta como pictográfico en el ICU de Node 24 pero no en el de Node 22 (CI); ☀ en los dos
   it('emojis: el error nombra los caracteres que fallan (también ®, ™ o ©), sin repetir y enteros', () => {
     const m = ok().messages;
     const tail = ', en WhatsApp Web los emojis y algunos símbolos se ven como «�»';
     expect(errorsOf({ ...ok(), messages: { ...m, general: 'Hola, somos RAIDEN®' } })).toEqual([`Asesoría general: quita «®»${tail}`]);
     expect(errorsOf({ ...ok(), messages: { ...m, general: 'RAIDEN™ © 2026 ® ™' } })).toEqual([`Asesoría general: quita «™», «©» y «®»${tail}`]);
     expect(errorsOf({ ...ok(), messages: { ...m, support: 'Perú \u{1F1F5}\u{1F1EA} 👋\u{1F3FB}' } })).toEqual([`Soporte técnico: quita «\u{1F1F5}\u{1F1EA}» y «👋\u{1F3FB}»${tail}`]);
-    expect(errorsOf({ ...ok(), messages: { ...m, general: 'a★ b♥ c© d® e™ f👋 g🔋' } })).toEqual([`Asesoría general: quita «★», «♥», «©», «®» y «™»${tail}`]);
+    expect(errorsOf({ ...ok(), messages: { ...m, general: 'a☀ b♥ c© d® e™ f👋 g🔋' } })).toEqual([`Asesoría general: quita «☀», «♥», «©», «®» y «™»${tail}`]);
   });
   it('{modelo}: la consulta exige la forma exacta, que es la que sustituye el builder', () => {
     const m = ok().messages;

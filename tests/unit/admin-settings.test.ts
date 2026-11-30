@@ -49,13 +49,13 @@ describe('settings (ADR-041)', () => {
     expect(store.writes).toHaveLength(1);
     expect(store.writes[0]!.sha).toBe('sha-1');
     // Solo cambia esa línea: el resto del fichero queda byte a byte igual
-    expect(store.writes[0]!.content).toBe(contactText.replace('https://www.tiktok.com/@raiden.peru', 'https://www.tiktok.com/@otra'));
+    expect(store.writes[0]!.content).toBe(contactText.replace(`"tiktok": ${JSON.stringify(contact.social.tiktok)}`, `"tiktok": "https://www.tiktok.com/@otra"`));
   });
 
   it('la lista de cambios nombra redes, mensajes y número', async () => {
     const r = await patchSettings(
       { store, user: admin },
-      { sha: 'sha-1', social: { youtube: 'https://www.youtube.com/@raiden' }, messages: { orderGreeting: 'Hola, quiero este pedido:' }, whatsappNumber: OTHER_NUMBER },
+      { sha: 'sha-1', social: { youtube: 'https://www.youtube.com/@prueba.panel' }, messages: { orderGreeting: 'Pedido de prueba del panel:' }, whatsappNumber: OTHER_NUMBER },
     );
     expect(r.commit?.message).toBe(
       `chore(settings): actualizar redes y WhatsApp por admin\n\nredes: YouTube\nmensajes: Pedido: saludo\nnúmero de WhatsApp: ${phoneDisplay(NUMBER)} → +51 911 111 111`,

@@ -2128,9 +2128,9 @@ test.describe('Panel de administración', () => {
     await expect(number).toHaveValue(phoneDisplay(contactJson.whatsappNumber));
     await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveCount(0);
     await expect(panel).toContainText('Solo el administrador puede cambiarlo');
-    await panel.locator('[data-contact="social.tiktok"]').fill('https://www.tiktok.com/@raiden.oficial');
-    await panel.locator('[data-contact="messages.orderGreeting"]').fill('Hola, quiero hacer este pedido:');
-    await expect(panel.locator('[data-contact-preview="orderGreeting"]')).toContainText('Hola, quiero hacer este pedido:');
+    await panel.locator('[data-contact="social.tiktok"]').fill('https://www.tiktok.com/@prueba.panel');
+    await panel.locator('[data-contact="messages.orderGreeting"]').fill('Pedido de prueba del panel:');
+    await expect(panel.locator('[data-contact-preview="orderGreeting"]')).toContainText('Pedido de prueba del panel:');
     // La consulta se ve con un modelo de ejemplo en lugar de {modelo}
     await expect(panel.locator('[data-contact-preview="inquiry"]')).toContainText('Titan Rhino (Estándar)');
     await expect(panel.locator('[data-contact-preview="inquiry"]')).not.toContainText('{modelo}');
@@ -2145,12 +2145,12 @@ test.describe('Panel de administración', () => {
     await expect(page.locator('[data-admin-status]')).toContainText('Publicando');
     const patch = calls.find((c) => c.method === 'PATCH' && c.path === '/settings')!;
     // Solo lo que cambió, y nunca el número
-    expect(patch.body).toEqual({ sha: 'sha-settings-1', social: { tiktok: 'https://www.tiktok.com/@raiden.oficial' }, messages: { orderGreeting: 'Hola, quiero hacer este pedido:' } });
+    expect(patch.body).toEqual({ sha: 'sha-settings-1', social: { tiktok: 'https://www.tiktok.com/@prueba.panel' }, messages: { orderGreeting: 'Pedido de prueba del panel:' } });
     // El formulario parte ya de lo guardado y del sha nuevo: el siguiente cambio viaja con él
-    await panel.locator('[data-contact="social.youtube"]').fill('https://www.youtube.com/@raiden.peru');
+    await panel.locator('[data-contact="social.youtube"]').fill('https://www.youtube.com/@prueba.panel');
     await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
     await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(2);
-    expect(calls.filter((c) => c.method === 'PATCH')[1]!.body).toEqual({ sha: 'sha-settings-1-new', social: { youtube: 'https://www.youtube.com/@raiden.peru' } });
+    expect(calls.filter((c) => c.method === 'PATCH')[1]!.body).toEqual({ sha: 'sha-settings-1-new', social: { youtube: 'https://www.youtube.com/@prueba.panel' } });
   });
 
   test('un emoji en un mensaje se avisa en llano junto al campo y no se guarda (ADR-039, ADR-041)', async ({ page }) => {
@@ -2225,11 +2225,11 @@ test.describe('Panel de administración', () => {
     await expect(page.locator('[data-admin-status]')).toContainText('Sin cambios');
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
     const tiktok = panel.locator('[data-contact="social.tiktok"]');
-    await tiktok.fill(' https://WWW.TIKTOK.COM/@raiden.oficial ');
+    await tiktok.fill(' https://WWW.TIKTOK.COM/@prueba.panel ');
     await save.click();
     await expect(page.locator('[data-deploy-banner]')).toBeVisible();
-    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ sha: 'sha-settings-1', social: { tiktok: 'https://www.tiktok.com/@raiden.oficial' } });
-    await expect(tiktok).toHaveValue('https://www.tiktok.com/@raiden.oficial');
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ sha: 'sha-settings-1', social: { tiktok: 'https://www.tiktok.com/@prueba.panel' } });
+    await expect(tiktok).toHaveValue('https://www.tiktok.com/@prueba.panel');
   });
 
   test('Redes y WhatsApp: si otro guardó antes (409) se carga lo actual y se pide repetir el cambio (ADR-041)', async ({ page }) => {
