@@ -1532,12 +1532,14 @@ test.describe('Panel de administración', () => {
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // solo el de los textos
   });
 
-  test('dos precios con menciones en filas distintas abren "Revisa los textos" de uno en uno y ninguna celda se queda "guardando" (ADR-040)', async ({ page }) => {
-    const { calls } = await mockApi(page, { role: 'editor' });
-    await openAdmin(page);
+  /**
+   * Turno de "Revisa los textos": Águila (S/ 1,200) y Tigre (S/ 2,700) dicen su precio en el SEO. "Oculto" de Águila tarda,
+   * así que su precio espera a la cola de la fila y, mientras, Tigre abre su revisión. Termina con la de Tigre abierta y
+   * la de Águila esperando su turno (ya terminado "Oculto").
+   */
+  async function twoRowReviews(page: Page, calls: Captured[]) {
     await seoWithPrice(page);
     await seoWithPrice(page, 'tigre-test', 'Tigre Test | S/ 2,700');
-    // "Oculto" de Águila tarda: su precio espera a la cola de la fila y, mientras, Tigre abre su revisión
     await page.route('**/api/admin/products/aguila-test', async (route) => {
       const b = route.request().postDataJSON() as { hidden?: boolean } | null;
       if (route.request().method() === 'PATCH' && b?.hidden !== undefined) await new Promise((r) => setTimeout(r, 800));
@@ -1550,17 +1552,27 @@ test.describe('Panel de administración', () => {
     await page.locator('[data-price-save="tigre-test:estandar"]').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('Revisa los textos: Tigre Test');
-    // Con la de Tigre abierta termina "Oculto" y el precio de Águila quiere abrir la suya: espera su turno
     await expect(page.locator('[data-hidden-toggle="aguila-test"]')).toHaveAttribute('aria-checked', 'true');
     await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(3);
     await expect(dialog).toContainText('Revisa los textos: Tigre Test');
+    return dialog;
+  }
+
+  const notBusy = async (page: Page, ...cells: string[]) => {
+    for (const cell of cells) await expect(page.locator(`[data-price-cell="${cell}"]`)).not.toHaveAttribute('aria-busy', 'true');
+  };
+
+  test('dos precios con menciones en filas distintas abren "Revisa los textos" de uno en uno y ninguna celda se queda "guardando" (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    const dialog = await twoRowReviews(page, calls);
     await dialog.locator('[data-review-apply]').click();
     // Al terminar la de Tigre se abre la de Águila, ya con la ficha tras "Oculto"
     await expect(dialog).toContainText('Revisa los textos: Águila Test');
     await expect(dialog.locator('[data-review-intro]')).toBeFocused();
     await dialog.locator('[data-review-apply]').click();
     await expect(dialog).toHaveCount(0);
-    for (const cell of ['aguila-test:estandar', 'tigre-test:estandar']) await expect(page.locator(`[data-price-cell="${cell}"]`)).not.toHaveAttribute('aria-busy', 'true');
+    await notBusy(page, 'aguila-test:estandar', 'tigre-test:estandar');
     await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).toContainText('S/ 1,300');
     await expect(page.locator('[data-price-cell="tigre-test:estandar"]')).toContainText('S/ 2,800');
     const patches = calls.filter((c) => c.method === 'PATCH').slice(2); // tras los dos de textos
@@ -1568,6 +1580,70 @@ test.describe('Panel de administración', () => {
     expect(patches[0]!.body).toEqual({ sha: 'sha-aguila-1-new', hidden: true });
     expect(patches[1]!.body).toMatchObject({ sha: 'sha-tigre-1-new', prices: { estandar: 280000 }, texts: { seo: { title: 'Tigre Test | S/ 2,800' } } });
     expect(patches[2]!.body).toMatchObject({ sha: 'sha-aguila-1-new-new', prices: { estandar: 130000 }, texts: { seo: { title: 'Águila Test | S/ 1,300' } } });
+  });
+
+  test('turno: "Volver" en la revisión de Tigre deja su precio escrito y abre la de Águila (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    const dialog = await twoRowReviews(page, calls);
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    await notBusy(page, 'tigre-test:estandar');
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog).toHaveCount(0);
+    await notBusy(page, 'aguila-test:estandar', 'tigre-test:estandar');
+    await expect(page.locator('[data-price-input="tigre-test:estandar"]')).toHaveValue('2800');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).toContainText('S/ 1,300');
+    // Sin PATCH de Tigre: el hidden y el precio de Águila
+    expect(calls.filter((c) => c.method === 'PATCH').slice(2).map((c) => c.path)).toEqual(['/products/aguila-test', '/products/aguila-test']);
+  });
+
+  test('turno: si el guardado de Tigre falla tras cerrar su revisión, la de Águila se abre igual y ninguna celda queda "guardando" (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.route('**/api/admin/products/tigre-test', async (route) => {
+      const b = route.request().postDataJSON() as { prices?: unknown } | null;
+      if (route.request().method() !== 'PATCH' || !b?.prices) return route.fallback();
+      await new Promise((r) => setTimeout(r, 400));
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'upstream', error: 'GitHub no responde' }) });
+    });
+    const dialog = await twoRowReviews(page, calls);
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog.locator('[data-review-apply]')).toHaveText('Guardando…');
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    await expect(page.locator('[data-admin-alert]')).toContainText('No se pudo guardar ahora mismo');
+    await notBusy(page, 'tigre-test:estandar');
+    await expect(page.locator('[data-price-input="tigre-test:estandar"]')).toHaveValue('2800');
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(dialog).toHaveCount(0);
+    await notBusy(page, 'aguila-test:estandar', 'tigre-test:estandar');
+  });
+
+  test('una revisión abierta ocupa la cola de su fila: un precio sin menciones de esa fila espera a la decisión y no hay 409 (ADR-040)', async ({ page }) => {
+    const { calls, counters } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    await page.locator('[data-price-input="aguila-test:premium"]').fill('1600');
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    // El guardado de Premium llega con la revisión ya abierta (la carrera tras una escritura lenta, sin depender de tiempos):
+    // el fondo está inerte, así que se envía su formulario desde el script
+    await page.locator('[data-price-cell="aguila-test:premium"]').evaluate((f) => (f as HTMLFormElement).requestSubmit());
+    await expect(page.locator('[data-price-save="aguila-test:premium"]')).toHaveText('Guardando…');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // el de los textos: Premium espera
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(3);
+    const patches = calls.filter((c) => c.method === 'PATCH').slice(1);
+    expect(patches[0]!.body).toMatchObject({ sha: 'sha-aguila-1-new', prices: { estandar: 130000 }, texts: { seo: { title: 'Águila Test | S/ 1,300' } } });
+    expect(patches[1]!.body).toEqual({ sha: 'sha-aguila-1-new-new', prices: { premium: 160000 } });
+    await notBusy(page, 'aguila-test:estandar', 'aguila-test:premium');
+    await expect(page.locator('[data-price-cell="aguila-test:premium"]')).toContainText('S/ 1,600');
+    // Sin 409: nunca se recargó el catálogo
+    expect(counters.catalog).toBe(1);
   });
 
   test('cerrar "Revisa los textos" con el guardado en marcha no deja la celda "guardando" aunque falle (ADR-040)', async ({ page }) => {

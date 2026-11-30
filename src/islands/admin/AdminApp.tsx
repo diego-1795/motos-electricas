@@ -116,7 +116,11 @@ export default function AdminApp() {
     setPhase({ kind: 'login', notice: 'Has cerrado la sesión' });
   }, [api]);
 
-  const reload = useCallback(async () => {
+  // Recarga en curso (p. ej. tras un 409): quien vaya a leer la ficha la espera para no partir de la versión vieja
+  const reloading = useRef<Promise<void> | null>(null);
+  const whenReloaded = useCallback(() => reloading.current ?? Promise.resolve(), []);
+
+  const fetchCatalog = useCallback(async () => {
     try {
       const catalog = await api.catalog();
       catalogRef.current = catalog;
@@ -130,6 +134,15 @@ export default function AdminApp() {
       notify(`No se pudo recargar el catálogo: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }
   }, [api, notify]);
+
+  const reload = useCallback((): Promise<void> => {
+    const p = fetchCatalog();
+    reloading.current = p;
+    void p.finally(() => {
+      if (reloading.current === p) reloading.current = null;
+    });
+    return p;
+  }, [fetchCatalog]);
 
   const latestEntry = useCallback((kind: AdminKind, slug: string) => (catalogRef.current ? findEntry(catalogRef.current, kind, slug) : undefined), []);
   const latestSha = useCallback((kind: AdminKind, slug: string): string | undefined => latestEntry(kind, slug)?.sha, [latestEntry]);
@@ -224,8 +237,8 @@ export default function AdminApp() {
   );
 
   const ctx = useMemo<AdminCtx | null>(
-    () => (phase.kind === 'ready' ? { user: phase.user, catalog: phase.catalog, api, notify, applyWrite, applyDelete, announce, handleError, reload, reloadSeq, latestSha, latestEntry } : null),
-    [phase, api, notify, applyWrite, applyDelete, announce, handleError, reload, reloadSeq, latestSha, latestEntry],
+    () => (phase.kind === 'ready' ? { user: phase.user, catalog: phase.catalog, api, notify, applyWrite, applyDelete, announce, handleError, reload, whenReloaded, reloadSeq, latestSha, latestEntry } : null),
+    [phase, api, notify, applyWrite, applyDelete, announce, handleError, reload, whenReloaded, reloadSeq, latestSha, latestEntry],
   );
 
   const liveRegions = (

@@ -63,7 +63,7 @@ const PREMIUM_RULE = 'La versión Premium no puede ser más barata que la Están
  * estado (interruptor Oculto) y acciones de administrador. En móvil cada fila se apila como tarjeta.
  */
 export default function CatalogTable({ kind, entries, total, admin, onEdit, onDelete, onSpecs, onTexts }: Props) {
-  const { api, applyWrite, handleError, latestEntry, latestSha } = useAdmin();
+  const { api, applyWrite, handleError, latestEntry, latestSha, whenReloaded } = useAdmin();
   // Escrituras sobre la misma ficha en serie: la segunda (p. ej. "Guardar" precio y acto seguido "Oculto")
   // espera a la primera y usa el sha que esta devolvió; sin esto el servidor respondería 409 a un cambio propio.
   const queues = useRef(new Map<string, Promise<void>>());
@@ -78,52 +78,62 @@ export default function CatalogTable({ kind, entries, total, admin, onEdit, onDe
     if (review?.errors.length) reviewErrors.current?.focus();
   }, [review?.errors]);
 
-  /** `expectedSha`: el de la versión que se revisó ("Revisa los textos"); si no, el más reciente al llegar su turno en la cola */
-  const patch = (slug: string, body: PatchBody, expectedSha?: string): Promise<void> => {
+  /** Un PATCH ya; `expectedSha`: el de la versión que se revisó ("Revisa los textos"); si no, el más reciente */
+  const send = async (slug: string, body: PatchBody, expectedSha?: string): Promise<void> => {
+    const sha = expectedSha ?? latestSha(kind, slug);
+    if (!sha) throw new Error('La ficha ya no está en el catálogo; recarga la página');
+    // Exactamente { sha, prices | price | hidden | stock | texts | specs | variantSpecs }: el servidor rechaza (422) cualquier otra clave
+    const payload = { sha, ...body };
+    const result =
+      kind === 'products'
+        ? await api.patch('products', slug, payload as Parameters<typeof api.patch<'products'>>[2])
+        : await api.patch('repuestos', slug, payload as Parameters<typeof api.patch<'repuestos'>>[2]);
+    applyWrite(kind, result);
+  };
+
+  /** Un PATCH en la cola de su fila: se envía cuando terminan los anteriores, con el sha más reciente */
+  const patch = (slug: string, body: PatchBody): Promise<void> => {
     const key = `${kind}/${slug}`;
     const prev = queues.current.get(key) ?? Promise.resolve();
-    const run = prev
-      .catch(() => undefined)
-      .then(async () => {
-        const sha = expectedSha ?? latestSha(kind, slug);
-        if (!sha) throw new Error('La ficha ya no está en el catálogo; recarga la página');
-        // Exactamente { sha, prices | price | hidden | stock | texts | specs | variantSpecs }: el servidor rechaza (422) cualquier otra clave
-        const payload = { sha, ...body };
-        const result =
-          kind === 'products'
-            ? await api.patch('products', slug, payload as Parameters<typeof api.patch<'products'>>[2])
-            : await api.patch('repuestos', slug, payload as Parameters<typeof api.patch<'repuestos'>>[2]);
-        applyWrite(kind, result);
-      });
+    const run = prev.catch(() => undefined).then(() => send(slug, body));
     queues.current.set(key, run);
     return run;
   };
 
-  /** Espera a que la cola de la fila deje de cambiar ("Oculto" o el stock pulsados mientras tanto también cuentan) */
-  const settle = async (slug: string) => {
-    const key = `${kind}/${slug}`;
+  /**
+   * Espera a que la cola de la fila deje de cambiar ("Oculto" o el stock pulsados mientras tanto también cuentan).
+   * Devuelve esa cola envuelta: un async que devuelve una promesa la adopta en vez de devolverla.
+   */
+  const settle = async (key: string): Promise<{ q: Promise<void> | undefined }> => {
     let q: Promise<void> | undefined;
     do {
       q = queues.current.get(key);
       await q?.catch(() => undefined);
     } while (q !== queues.current.get(key));
+    return { q };
   };
 
-  /** La ficha tal como ha quedado tras sus escrituras pendientes, y qué textos dicen el precio antiguo */
+  /**
+   * La ficha tal como ha quedado tras sus escrituras pendientes (y tras la recarga en curso, si un 409 la pidió), y qué
+   * textos dicen el precio antiguo. `queue`: la cola sobre la que se analizó; si ya no es la de la fila, algo se coló.
+   */
   const analyse = async (slug: string, body: PriceBody) => {
-    await settle(slug);
+    const { q: queue } = await settle(`${kind}/${slug}`);
+    await whenReloaded();
     const entry = latestEntry(kind, slug);
     if (!entry) throw new Error('La ficha ya no está en el catálogo; recarga la página');
     const product = entry.data as Product;
-    return { entry, product, ...priceReview(product, body) };
+    return { queue, entry, product, ...priceReview(product, body) };
   };
 
   /**
    * Precio de una versión. Si algún texto de la moto dice el precio antiguo, antes "Revisa los textos" (ADR-040) y la
    * celda espera a la decisión: guardar (con o sin los textos marcados, en un solo PATCH) o volver (sin guardar).
-   * Las revisiones se abren de una en una: la siguiente espera a que la anterior termine.
+   * Las revisiones se abren de una en una (la siguiente espera a que la anterior termine) y, mientras está abierta, la
+   * revisión ocupa la cola de su fila: lo que se guarde después en esa fila va detrás y usa el sha que ella deja.
    */
   const savePrice = async (slug: string, variantId: string, cents: number): Promise<PriceOutcome> => {
+    const key = `${kind}/${slug}`;
     const body: PriceBody = { prices: { [variantId]: cents } };
     if (!(await analyse(slug, body)).mentions.length) return saved(patch(slug, body));
     const prev = reviewTurn.current;
@@ -131,16 +141,23 @@ export default function CatalogTable({ kind, entries, total, admin, onEdit, onDe
     const mine = new Promise<void>((r) => (release = r));
     reviewTurn.current = prev.then(() => mine);
     await prev;
+    // La cola de la fila se libera al decidir (guardar o volver); no espera al turno, así que no hay interbloqueo
+    let free = () => {};
     try {
-      // Otra vez: la revisión anterior pudo cambiar esta misma ficha
-      const { entry, product, changes, mentions } = await analyse(slug, body);
+      // Otra vez: la revisión anterior pudo cambiar esta misma ficha. Y hasta que nada se cuele en la cola entre
+      // el análisis y la ocupación (esta comprobación y la ocupación van seguidas, sin await de por medio)
+      let a = await analyse(slug, body);
+      while (a.queue !== queues.current.get(key)) a = await analyse(slug, body);
+      const { entry, product, changes, mentions } = a;
       if (!mentions.length) return await saved(patch(slug, body));
+      queues.current.set(key, new Promise<void>((r) => (free = r)));
       const id = ++reviewSeq.current;
       openReview.current = id;
       return await new Promise<PriceOutcome>((done) =>
         setReview({ id, product, sha: entry.sha, body, changes, mentions, selected: new Set(mentions.map((m) => m.id)), done, saving: false, errors: [], stale: false }),
       );
     } finally {
+      free();
       release();
     }
   };
@@ -151,8 +168,9 @@ export default function CatalogTable({ kind, entries, total, admin, onEdit, onDe
     const isOpen = () => openReview.current === r.id;
     setReview({ ...r, saving: true, errors: [] });
     try {
-      // Con el sha de la versión revisada: si otro la cambió mientras tanto, 409 y no se pisan sus textos
-      await patch(r.product.slug, apply ? reviewedPriceBody(r.product, r.body, r.mentions, r.selected) : r.body, r.sha);
+      // Directo, sin la cola: la revisión ya la ocupa. Con el sha de la versión revisada: si otro la cambió mientras
+      // tanto, 409 y no se pisan sus textos
+      await send(r.product.slug, apply ? reviewedPriceBody(r.product, r.body, r.mentions, r.selected) : r.body, r.sha);
       if (isOpen()) closeOpen();
       r.done('saved');
     } catch (err) {

@@ -24,6 +24,8 @@ export interface AdminCtx {
   handleError(err: unknown): string;
   /** Vuelve a pedir el catálogo (conserva usuario y pestaña) */
   reload(): Promise<void>;
+  /** Se resuelve cuando termina la recarga del catálogo en curso (al momento si no hay ninguna) */
+  whenReloaded(): Promise<void>;
   /** Se incrementa en cada recarga del catálogo: las celdas descartan ediciones a medias */
   reloadSeq: number;
   /**
