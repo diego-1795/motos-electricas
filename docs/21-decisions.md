@@ -118,7 +118,7 @@ Estados posibles: Propuesta, Aceptada, Provisional, Sustituida por ADR-nnn, Reve
 
 **Contexto.** Ventas cierra por WhatsApp; el cliente quiere recibir la solicitud completa en un mensaje. La Business API exige verificación de empresa, plantillas aprobadas, backend y tokens.
 
-**Decisión.** Enlace `https://wa.me/<número>?text=<mensaje URL-encoded>` generado por `WhatsAppMessageBuilder` ([16-whatsapp-commerce](./16-whatsapp-commerce.md)). Número desde `PUBLIC_WHATSAPP_NUMBER`.
+**Decisión.** Enlace `https://wa.me/<número>?text=<mensaje URL-encoded>` generado por `WhatsAppMessageBuilder` ([16-whatsapp-commerce](./16-whatsapp-commerce.md)). Número desde `PUBLIC_WHATSAPP_NUMBER` (desde ADR-041 el número sale de `src/content/settings/contact.json`).
 
 **Alternativas consideradas.**
 - WhatsApp Business Cloud API: automatizable y persistente, pero requiere SSR/Edge Function y gestión de secretos; prematuro sin volumen.
@@ -233,7 +233,7 @@ Estados posibles: Propuesta, Aceptada, Provisional, Sustituida por ADR-nnn, Reve
 - Pesos y dimensiones pasan a opcionales (el fabricante no los facilita). `features` guarda la lista completa de características.
 - Diseño: se mantiene la arquitectura y el layout actual; el acento pasa de lima a Raiden Blue; fuentes autoalojadas Montserrat (OFL) e Integral CF (webfonts entregadas por el cliente; licencia a confirmar con él).
 - Contacto: formulario sin backend que compone el mensaje y abre WhatsApp (+51 989 853 431) con alternativa mailto; buscador estático con Pagefind.
-- Razón social, RUC, dirección, horario y redes (@egmotors.peru) centralizados en `src/config/site.ts`.
+- Razón social, RUC, dirección, horario y redes (@egmotors.peru) centralizados en `src/config/site.ts` (desde ADR-041 las redes son las de RAIDEN y salen de `contact.json`).
 
 **Consecuencias.** Reescritura de contenido, páginas y tests; los artículos del blog sobre motos de alta potencia se retiran o adaptan a bicimotos. Las fotos reales sustituyen a los SVG placeholder (Astro genera AVIF/WebP).
 
@@ -674,3 +674,47 @@ Desaparecen los iconos por tipo de repuesto (`accessoryIcon`). `tests/unit/whats
 - El editor puede cambiar los textos públicos y el SEO de las motos, y cada cambio queda en el historial.
 - Si una frase dice el valor con otras palabras ("mil vatios"), hay que repasarla a mano en "Textos".
 - Si otra versión mantiene el valor antiguo, la frase tampoco se propone, porque no se sabe a qué versión se refiere.
+
+## ADR-041 — Redes sociales, número y mensajes de WhatsApp desde el panel
+
+**Fecha:** 2026-11-30 · **Estado:** aceptada
+
+**Contexto.** Las redes, el número y los mensajes estaban en el código (`site.ts`, `WhatsAppMessageBuilder`). El número podía venir además de `PUBLIC_WHATSAPP_NUMBER`, y las redes aún apuntaban a EG Motors. Diego quiere poder editarlos desde el panel.
+
+**Decisión.**
+- **Fuente única:** `src/content/settings/contact.json`, validado por `parseContactSettings` (`src/domain/contactSettings.ts`, puro, sin zod). Guarda las cuatro redes (TikTok, Instagram, Facebook y YouTube), el número (`whatsappNumber`) y cinco mensajes: `general`, `inquiry`, `orderGreeting`, `orderClosing` y `support`.
+- `site.ts` lo importa: un dato mal formado rompe el build. `phoneDisplay` ("+51 9XX XXX XXX") se calcula del número.
+- Se retira `PUBLIC_WHATSAPP_NUMBER` del código, la CI, el deploy, `.env.example`, vitest y Playwright. Las previews de Cloudflare usan también el número real.
+- `WhatsAppMessageBuilder` sigue siendo el único que monta mensajes: toma los textos de `site.messages` y cambia `{modelo}` con `fillModel`.
+- **API:** `GET` y `PATCH /api/admin/settings` (`functions/api/admin/settings.ts` y `_lib/settings.ts`). La operación nueva `settings` es de admin y editor.
+  - 403 si el editor intenta cambiar el número;
+  - 409 si el sha está anticuado;
+  - 422 si los datos no son válidos, con la lista de errores;
+  - sin cambios no hay commit (`commit: null`).
+- **Panel, pestaña "Redes y WhatsApp"** (`ContactPanel`):
+  - redes y mensajes: admin y editor. Cada red con **Abrir**; cada mensaje con su "dónde se usa", contador y vista previa ("Así llega");
+  - número: solo el admin, escrito dos veces, con la pista "En la web se ve como +51 …". El editor lo ve en solo lectura;
+  - **Probar enlace** abre WhatsApp con el número y el mensaje de asesoría;
+  - el PATCH lleva solo lo que cambió, y el botón es **Guardar redes y WhatsApp**.
+- **Validación de los mensajes:** sin emojis (bloquea el guardado, ADR-039), con `{modelo}` en la consulta y máximo 500 caracteres. El número es 51 seguido de un móvil de 9 cifras que empieza por 9.
+- **Commit:** `chore(settings): actualizar redes y WhatsApp por <usuario>`, con la lista de cambios en el cuerpo.
+- **Guardarraíl de la CI:** el número solo puede vivir en `contact.json` (paso "No hay teléfonos ni secretos hardcodeados", sobre `src` y `public`).
+- **Redes iniciales:** tiktok.com/@raiden.peru, instagram.com/raiden.peru y facebook.com/RaidenPeruOficial. YouTube, vacío.
+
+**Desviaciones respecto al spec** (`docs/26-spec-textos-y-contacto.md`):
+1. Los emojis **bloquean** el guardado, no solo avisan. También ®, ™ y ©, por coherencia con `tests/unit/whatsapp-no-emoji.test.ts`. El error nombra el carácter ("quita «👋»…").
+2. `{modelo}` es obligatorio y estricto en **Consulta de un modelo**: tiene que aparecer una vez, y en los demás mensajes no puede aparecer.
+3. Se rechazan los caracteres invisibles (control, dirección, ancho cero, guion blando), con la misma regla que `HIDDEN` en `textsEdit.ts`.
+4. Las URLs de las redes: solo `https://`, sin usuario, contraseña ni puerto, y del dominio de esa red. Se guardan normalizadas.
+5. YouTube aparece en el pie y en la ficha solo si tiene enlace; ahora está vacío.
+6. `scripts/validate-content.mjs` no duplica la validación, porque ya la hace el build al importar `site.ts`.
+7. El 409 se gestiona dentro de la pestaña: recarga lo actual y pide repetir el cambio, con un solo aviso.
+8. **Probar enlace** también lo ve el editor (solo abre WhatsApp).
+9. Se añaden un contador por mensaje y la pista del número.
+
+**Cambio visible al desplegar.** Las redes del pie, de `/contacto` y de las fichas pasan de EG Motors (egmotors.peru / EGMOTORSPERU) a RAIDEN (raiden.peru / RaidenPeruOficial). Los datos legales de EG Motors SAC (razón social, RUC) no cambian.
+
+**Consecuencias.**
+- Diego y William cambian redes y mensajes sin tocar código; el número solo lo cambia el administrador. Cada guardado es un commit y un build (unos 3 minutos).
+- Un `contact.json` inválido editado a mano rompe el build, así que nunca llega a producción.
+- **Orden del despliegue (corrige el plan):** `PUBLIC_WHATSAPP_NUMBER` se borra de Cloudflare Pages (Production y Preview) **después** de desplegar esta rama, no antes. El código nuevo ya no la lee, así que dejarla no hace daño; si se borra antes y se lanza otro build del `main` antiguo, ese build fallaría.

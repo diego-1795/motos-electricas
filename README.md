@@ -64,16 +64,15 @@ Solo existen variables con prefijo `PUBLIC_` (se leen en build y llegan al bundl
 | Variable | Ejemplo | Uso |
 |---|---|---|
 | `PUBLIC_SITE_URL` | `https://raiden.com.pe` | URL canónica: canonicals, sitemap, JSON-LD, OG |
-| `PUBLIC_WHATSAPP_NUMBER` | `51989853431` | Número de ventas, formato internacional sin `+` |
 | `PUBLIC_CONTACT_EMAIL` | `raiden.peru@gmail.com` | Email del pie y del JSON-LD |
 | `PUBLIC_ANALYTICS` | `console` \| `datalayer` \| vacío | Adaptador de analítica (vacío = noop) |
 | `PUBLIC_CF_BEACON_TOKEN` | vacío | Token del beacon de Cloudflare Web Analytics (solo producción) |
 
-Copia `.env.example` a `.env` para desarrollo local (`.env` está ignorado por git). Ejemplo: `PUBLIC_WHATSAPP_NUMBER=51989853431` (formato internacional sin `+`).
+Copia `.env.example` a `.env` para desarrollo local (`.env` está ignorado por git). Ejemplo: `PUBLIC_SITE_URL=https://raiden.com.pe`.
 
 ### Cómo se configura el número de WhatsApp
 
-El número vive **solo** en [`src/config/site.ts`](./src/config/site.ts), que lee `PUBLIC_WHATSAPP_NUMBER` con el número de ventas de EG Motors como valor por defecto (`51989853431`, +51 989 853 431). Ningún componente lo hardcodea; [`src/services/whatsapp/WhatsAppMessageBuilder.ts`](./src/services/whatsapp/WhatsAppMessageBuilder.ts) construye `https://wa.me/<número>?text=<mensaje codificado con encodeURIComponent>`. Para cambiarlo en producción: actualizar la variable en el hosting y relanzar el build (se lee en tiempo de build). Runbook en [docs/14-devops §9](./docs/14-devops.md).
+El número vive **solo** en [`src/content/settings/contact.json`](./src/content/settings/contact.json), junto a las redes sociales y los mensajes de WhatsApp (ADR-041). Lo valida `parseContactSettings` y lo importa [`src/config/site.ts`](./src/config/site.ts): un número mal formado rompe el build. Ningún componente lo hardcodea; [`src/services/whatsapp/WhatsAppMessageBuilder.ts`](./src/services/whatsapp/WhatsAppMessageBuilder.ts) construye el enlace de WhatsApp con el mensaje codificado con `encodeURIComponent`. Para cambiarlo: el administrador lo edita en el panel (`/admin` → **Redes y WhatsApp**), que hace el commit y relanza el build. `PUBLIC_WHATSAPP_NUMBER` ya no se usa. Runbook en [docs/14-devops §9](./docs/14-devops.md).
 
 ## Estructura
 
@@ -129,7 +128,7 @@ Integración Git (zero-config), sin adapter ni `wrangler.toml`:
 | Build command | `npm run build` |
 | Build output directory | `dist` |
 | `NODE_VERSION` | `22.23.4` |
-| Variables | `PUBLIC_SITE_URL`, `PUBLIC_WHATSAPP_NUMBER` (+ opcionales) en Production y Preview |
+| Variables | `PUBLIC_SITE_URL` (+ opcionales) en Production y Preview. El número de WhatsApp no es una variable: está en `contact.json` (ADR-041) |
 
 Cada push a `main` despliega producción; cualquier otra rama genera una preview `https://<rama>.motos-electricas.pages.dev`. `public/_headers` se copia a `dist/` y Cloudflare aplica las cabeceras. Rollback: Pages → Deployments → "Rollback to this deployment".
 

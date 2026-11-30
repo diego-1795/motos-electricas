@@ -40,11 +40,12 @@ Flujo resultante: `push` a rama → Cloudflare construye preview y comenta la UR
 |---|---|---|---|
 | `NODE_VERSION` | `22.23.4` | `22.23.4` | Runtime de build |
 | `PUBLIC_SITE_URL` | `https://raiden.com.pe` (provisional: `https://motos-electricas.pages.dev`) | URL de la preview | `site` en `astro.config.mjs`, canonicals, sitemap, `robots.txt`, JSON-LD |
-| `PUBLIC_WHATSAPP_NUMBER` | Número real de ventas (`51` + 9 dígitos, sin `+`) | Número de pruebas del equipo | `src/config/site.ts` |
 | `PUBLIC_CONTACT_EMAIL` | Email de contacto real | El mismo o uno de pruebas | Pie y JSON-LD `Organization` |
 | `PUBLIC_ANALYTICS` | vacío (noop) o `datalayer` | `console` | Adaptador de `AnalyticsService` ([18-analytics](./18-analytics.md)) |
 | `PUBLIC_CF_BEACON_TOKEN` | Token de Web Analytics o vacío | vacío | Carga el beacon de Cloudflare ([13-cloudflare](./13-cloudflare.md) §6) |
 | Panel de administración (`ADMIN_USERS`, `EDITOR_USERS`, `SESSION_SECRET`, `ADMIN_INITIAL_PASSWORDS`, `GITHUB_*`, binding `ADMIN_KV`…) | Ver §12 | Normalmente vacías (sin panel en previews) | Pages Functions `functions/api/admin` (ADR-018, ADR-024) |
+
+El número de WhatsApp se cambia en el panel (`src/content/settings/contact.json`, ADR-041); `PUBLIC_WHATSAPP_NUMBER` ya no se usa: bórrala de Cloudflare después de desplegar, si existe.
 
 No hay `noindex` por entorno: `robots.txt` (`src/pages/robots.txt.ts`) siempre permite indexar salvo `/carrito`, `/comparar`, `/admin` y `/api/`, y las canónicas apuntan a `PUBLIC_SITE_URL`. Las previews se controlan desactivándolas o protegiéndolas (§5).
 
@@ -116,7 +117,7 @@ Porque el artefacto es `dist/`, cambiar de hosting es configuración, no código
 |---|---|
 | Build falla en Pages | Abrir el log; reproducir con `npm ci && npm run build` en local con Node 22.23.4. Causa habitual: `astro check` o variable ausente |
 | Sitio caído tras deploy | Rollback (sección 8); después investigar en la preview |
-| Enlace WhatsApp abre número incorrecto | Comprobar `PUBLIC_WHATSAPP_NUMBER` del entorno; relanzar build. No hay números en código |
+| Enlace WhatsApp abre número incorrecto | Revisar el número en el panel → Redes y WhatsApp. Solo vive en `src/content/settings/contact.json` |
 | Cabeceras ausentes | Verificar que `public/_headers` está en `dist/_headers`; `_headers` no admite comodines anidados mal formados: validar con `npx wrangler pages dev dist` |
 | Sitemap con dominio `raiden.example.com` | `PUBLIC_SITE_URL` no definido en ese entorno |
 | Certificado pendiente > 15 min | Comprobar que el CNAME apunta a `motos-electricas.pages.dev` y que no hay registros AAAA residuales |

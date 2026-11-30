@@ -16,7 +16,7 @@ Raiden en MVP es un sitio estático sin backend propio, sin cuentas de usuario y
 | Dominio/DNS | Secuestro, falta de HTTPS | Suplantación | DNSSEC, HSTS con preload, HTTPS forzado |
 | Clickjacking | Sitio embebido en iframe malicioso | Clics engañados hacia WhatsApp | `X-Frame-Options: DENY`, `frame-ancestors 'none'` |
 | Privacidad de visitantes | Rastreo sin consentimiento | Sanción de la Autoridad de Protección de Datos (Ley N.º 29733) / INDECOPI | Sin cookies ni trackers en MVP; analítica sin cookies opcional |
-| Teléfono de ventas | Scraping/spam | Molestia operativa | Número solo en `PUBLIC_WHATSAPP_NUMBER`, enlace generado en cliente al hacer clic (no inline en HTML) |
+| Teléfono de ventas | Scraping/spam | Molestia operativa | Número solo en `src/content/settings/contact.json` (ADR-041; solo el administrador lo cambia desde el panel), enlace generado en cliente al hacer clic (no inline en HTML) |
 
 ## 2. Cabeceras de seguridad (`public/_headers`)
 
@@ -42,10 +42,10 @@ Se prueba con securityheaders.com y Mozilla Observatory antes de cada release. C
 
 ## 3. Variables de entorno
 
-- Solo variables con prefijo `PUBLIC_` llegan al cliente: `PUBLIC_SITE_URL`, `PUBLIC_WHATSAPP_NUMBER`, `PUBLIC_CF_ANALYTICS_TOKEN` (opcional).
+- Solo variables con prefijo `PUBLIC_` llegan al cliente: `PUBLIC_SITE_URL`, `PUBLIC_CF_ANALYTICS_TOKEN` (opcional).
 - Ninguna de ellas es secreta. No existe en MVP ninguna clave privada; si aparece (Supabase service role, SMTP), vive exclusivamente en Cloudflare/GitHub Secrets y nunca se lee desde `src/`.
-- `.env` en `.gitignore`; `.env.example` con valores ficticios. El build falla si falta `PUBLIC_WHATSAPP_NUMBER` (comprobación en `site.ts`).
-- `PUBLIC_WHATSAPP_NUMBER` se valida con `/^\d{8,15}$/` (formato internacional sin `+`).
+- `.env` en `.gitignore`; `.env.example` con valores ficticios.
+- El número de WhatsApp no es una variable: vive en `src/content/settings/contact.json` (ADR-041). `parseContactSettings` exige `51` y un móvil de 9 cifras que empieza por 9, sin `+`; si no cumple, el build falla (comprobación al importarlo en `site.ts`). La CI comprueba que no aparece en ningún otro sitio de `src` ni `public`.
 
 ## 4. Validación de entradas (sin dependencias)
 

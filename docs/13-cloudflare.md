@@ -42,10 +42,11 @@ Solo se exponen al build variables con prefijo `PUBLIC_`; no existen secretos en
 |---|---|---|---|
 | `NODE_VERSION` | `22.23.4` | `22.23.4` | Versión de Node en el builder (Astro 7.4 no compila con menos) |
 | `PUBLIC_SITE_URL` | `https://raiden.com.pe` (provisional: `https://motos-electricas.pages.dev`) | URL de la preview | `site` de Astro: canonicals, sitemap, robots.txt, JSON-LD, OG |
-| `PUBLIC_WHATSAPP_NUMBER` | Número real E.164 sin `+` | Número de pruebas del equipo | `src/config/site.ts` |
 | `PUBLIC_CONTACT_EMAIL` | Email de contacto real | El mismo o uno de pruebas | Pie y JSON-LD `Organization` |
 | `PUBLIC_ANALYTICS` | vacío (noop) o `datalayer` | `console` | Adaptador de `AnalyticsService`: `console` \| `datalayer` \| vacío = noop |
 | `PUBLIC_CF_BEACON_TOKEN` | Token de Web Analytics (§6) o vacío | vacío | Si está definido se carga el beacon de Cloudflare |
+
+El número de WhatsApp se cambia en el panel (`src/content/settings/contact.json`, ADR-041); `PUBLIC_WHATSAPP_NUMBER` ya no se usa: bórrala de Cloudflare después de desplegar, si existe.
 
 Las variables del panel `/admin` (no `PUBLIC_*`) y el binding KV `ADMIN_KV` están en [19-deployment](./19-deployment.md) §12. Las variables se definen por entorno en Settings → Variables and Secrets. Un cambio de variable no redepliega: hay que lanzar un nuevo build (Retry deployment) para que `astro build` y las Functions la lean.
 
@@ -174,7 +175,7 @@ Escenario de crecimiento: Pages Pro (20 USD/mes) solo aporta 5.000 builds y buil
 ## 10. Checklist de alta del proyecto
 
 - [ ] Repositorio conectado, rama de producción `main`.
-- [ ] `NODE_VERSION`, `PUBLIC_SITE_URL`, `PUBLIC_WHATSAPP_NUMBER`, `PUBLIC_CONTACT_EMAIL` definidas en Production (y en Preview si hay previews).
+- [ ] `NODE_VERSION`, `PUBLIC_SITE_URL`, `PUBLIC_CONTACT_EMAIL` definidas en Production (y en Preview si hay previews).
 - [ ] Cabeceras de `public/_headers` verificadas con `curl -I`.
 - [ ] Dominio propio con TLS "Full (strict)", `PUBLIC_SITE_URL` actualizado y Redirect Rule www → apex (§4).
 - [ ] Preview branches en "None" o limitadas a `feat/*`, `fix/*`, `content/*` con variables de Preview definidas.

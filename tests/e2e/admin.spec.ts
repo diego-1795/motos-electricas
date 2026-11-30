@@ -948,6 +948,10 @@ test.describe('Panel de administración', () => {
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
     expect(html).toContain('Guía del administrador');
     expect(html).toContain('Subir PDF');
+    // Las secciones de Textos (ADR-040) y de Redes y WhatsApp (ADR-041) también salen en la ayuda del panel
+    expect(html).toContain('4d. Textos de cada moto');
+    expect(html).toContain('4e. Redes sociales y WhatsApp');
+    expect(html).toContain('Guardar redes y WhatsApp');
     await mockApi(page, { role: 'editor' });
     await openAdmin(page);
     await expect(page.locator('[data-admin-help]')).toHaveAttribute('href', '/admin/ayuda');

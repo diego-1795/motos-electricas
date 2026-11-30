@@ -48,7 +48,7 @@ Garantiza la calidad funcional, de accesibilidad y de rendimiento de Raiden medi
 | Añadir Golden Eagle Premium (500 W · 48V 20Ah) en color Negro | Drawer muestra línea con variante, color y cantidad 1; evento `add_to_cart` emitido |
 | Incrementar cantidad a 3 y decrementar a 0 | La línea desaparece; total recalculado |
 | Recargar `/carrito` | Estado restaurado desde `raiden:cart:v1` |
-| Pulsar "Solicitar por WhatsApp" | `href` apunta a `wa.me` con el número de `PUBLIC_WHATSAPP_NUMBER`; evento `purchase_request` y `whatsapp_click` |
+| Pulsar "Solicitar por WhatsApp" | `href` apunta a WhatsApp con el número de `src/content/settings/contact.json`; evento `purchase_request` y `whatsapp_click` |
 | Decodificar `text` | Contiene `Estoy interesado en realizar el siguiente pedido`, bloques por ítem y `Total estimado` |
 | Añadir 2 productos al comparador | `/comparar` muestra CompareTable con ambas columnas; evento `compare_add` |
 | Completar el finder | Lista ordenada por puntuación; evento `finder_complete` |

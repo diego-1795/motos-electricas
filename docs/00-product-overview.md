@@ -82,7 +82,7 @@ Alternativa al paso 1–2: el buscador **"Encuentra tu moto"** (`/encuentra-tu-m
 - **Sin pagos:** ningún dato financiero se recoge ni almacena. El carrito guarda solo identificadores de producto, variante, color, cantidad y notas.
 - **Agnóstico del proveedor:** el build es HTML estático; el cambio Cloudflare → Vercel → Netlify → Node se limita a `astro.config.mjs`, cabeceras y variables de entorno ([20-migration](./20-migration.md)).
 - **Sin dependencias superfluas:** sin Tailwind, sin librerías UI, sin zod; validadores manuales y Design System propio.
-- **Número de WhatsApp** siempre vía `PUBLIC_WHATSAPP_NUMBER`; nunca hardcodeado.
+- **Número de WhatsApp** solo en `src/content/settings/contact.json`, editable desde el panel en **Redes y WhatsApp** (ADR-041); nunca hardcodeado en componentes.
 
 ## 9. Referencia conceptual: kayencorp.com
 

@@ -206,7 +206,7 @@ Acceso desde páginas: siempre a través de `JsonProductRepository` (`src/data/j
 | Clases CSS | kebab-case, BEM ligero | `.product-card__price--from` |
 | Rutas y slugs | kebab-case en español | `/bicimotos/golden-eagle` |
 | Eventos de analítica | snake_case | `add_to_cart` |
-| Variables de entorno públicas | `PUBLIC_` + SCREAMING_SNAKE | `PUBLIC_WHATSAPP_NUMBER` |
+| Variables de entorno públicas | `PUBLIC_` + SCREAMING_SNAKE | `PUBLIC_SITE_URL` |
 
 ## 8. Rendimiento por componente
 

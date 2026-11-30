@@ -131,11 +131,11 @@ Si el texto supera 1.500 caracteres: se recortan primero las notas, después se 
 
 No se detecta el user agent ni se construyen enlaces distintos: WhatsApp resuelve el destino. Se mantiene `target="_blank"` en todos los casos para no perder el estado del carrito.
 
-## 6. `PUBLIC_WHATSAPP_NUMBER`
+## 6. Número de WhatsApp
 
-- Única fuente: `src/config/site.ts`, que lee `import.meta.env.PUBLIC_WHATSAPP_NUMBER` y la valida en build (`/^\d{8,15}$/`). Ningún componente accede a la variable directamente.
-- Valor en producción: número real de ventas. En preview y local: número de pruebas del equipo ([14-devops](./14-devops.md)).
-- Cambio de número: runbook en [14-devops](./14-devops.md); no requiere tocar código.
+- Única fuente: `src/content/settings/contact.json` (ADR-041), junto a las redes y los mensajes. `parseContactSettings` lo valida (`51` y un móvil de 9 cifras que empieza por 9, sin `+`) y `src/config/site.ts` lo importa: un número mal formado rompe el build. Ningún componente lo lee directamente.
+- Producción, previews y local usan el mismo número real. `PUBLIC_WHATSAPP_NUMBER` ya no se usa.
+- Cambio de número: solo el administrador, en el panel → **Redes y WhatsApp** (lo escribe dos veces y lo prueba con **Probar enlace**). Runbook en [14-devops](./14-devops.md); no requiere tocar código.
 - El número se muestra también en `/contacto` y en el footer como enlace de WhatsApp sin texto, con el mismo origen.
 
 ### Fallback sin número configurado

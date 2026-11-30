@@ -1,6 +1,6 @@
 # Guía del administrador de la web RAIDEN
 
-Esta guía explica, paso a paso, cómo usar el **panel de administración** de la web para cambiar precios, ocultar o mostrar productos, agregar productos nuevos, enlazar el manual y la ficha técnica en PDF, poner el video de YouTube y escribir o editar los artículos del blog. Está pensada para el equipo de la tienda (EG Motors): no hace falta saber de programación.
+Esta guía explica, paso a paso, cómo usar el **panel de administración** de la web para cambiar precios, ocultar o mostrar productos, agregar productos nuevos, enlazar el manual y la ficha técnica en PDF, poner el video de YouTube, escribir o editar los artículos del blog y cambiar las redes sociales y los mensajes de WhatsApp. Está pensada para el equipo de la tienda (EG Motors): no hace falta saber de programación.
 
 Una regla importante desde el principio: **las fotos no se suben desde el panel**. Se envían a Diego, que las prepara y las coloca en la web; en el panel solo se escribe el nombre (ruta) de cada foto. La sección 6 lo explica con detalle.
 
@@ -15,7 +15,7 @@ El panel se llama **Administración de la web** (productos, repuestos y blog).
 3. **La primera vez** entrarás con la contraseña temporal que te dio Diego. El panel te pedirá elegir una nueva antes de seguir: escribe la temporal en "Contraseña actual", y tu contraseña nueva dos veces. Debe tener al menos 10 caracteres (una frase con espacios vale) y no puede ser tu usuario ni una secuencia tipo `1234567890`. Solo tú la conocerás.
 4. Ya dentro, arriba verás "Conectado como <tu usuario> · Administrador" (o "· Editor"), los botones **Cambiar contraseña** y **Cerrar sesión**, y las pestañas del panel. La sesión dura 12 horas; después vuelve a pedirte la contraseña.
 
-*[Captura: pantalla de inicio de sesión]* · *[Captura: panel abierto con las pestañas Productos, Repuestos y Blog]*
+*[Captura: pantalla de inicio de sesión]* · *[Captura: panel abierto con las pestañas Productos, Promociones, Repuestos, Blog y Redes y WhatsApp]*
 
 - **Cambiar la contraseña cuando quieras:** botón **Cambiar contraseña** (arriba). Al cambiarla se cierran las demás sesiones que tuvieras abiertas en otros dispositivos.
 - **Si la olvidas (editor):** pide al administrador una contraseña temporal nueva. Él la genera en la sección **Accesos** del panel con **Restablecer contraseña** junto a tu usuario; la temporal se ve una sola vez y al entrar con ella tendrás que elegir otra. Tus sesiones abiertas se cierran.
@@ -35,6 +35,8 @@ En la esquina superior derecha del panel hay un enlace **Ayuda** que abre esta g
 | Cambiar las especificaciones de motos y repuestos (sección 4b) | Sí | Sí |
 | Poner el stock (unidades) de cada versión y repuesto (sección 4c) | Sí | Sí |
 | Cambiar los textos de cada moto: descripción, destacados, tecnología, preguntas y Google (sección 4d) | Sí | Sí |
+| Cambiar las redes sociales y los mensajes de WhatsApp (sección 4e) | Sí | Sí |
+| Cambiar el número de WhatsApp (sección 4e) | Sí | No |
 | Editar la ficha completa (nombre, versiones, colores, manual, ficha técnica, video…) | Sí | No |
 | Agregar o borrar productos y repuestos | Sí | No |
 | Escribir, editar o borrar artículos del blog | Sí | Sí, salvo la foto del artículo (la pone el administrador) |
@@ -111,6 +113,18 @@ Al guardar, el panel busca el valor antiguo en los textos y en las característi
 El dato y los textos se publican de una vez.
 
 El panel solo reconoce las formas habituales de escribir cada valor ("1,000 W", "48V 20Ah", "S/ 2,800", "35 km/h"…). Si una frase lo dice con otras palabras ("mil vatios", "casi un kilovatio"), no la encuentra: revísala en **Textos**. Si otra versión de la moto mantiene el valor antiguo, tampoco propone cambiarlo, porque no sabría a qué versión se refiere la frase.
+
+## 4e. Redes sociales y WhatsApp (administrador y editor)
+
+En la pestaña **Redes y WhatsApp**:
+
+- **Redes sociales:** el enlace completo de TikTok, Instagram, Facebook y YouTube (empieza por `https://`). **Abrir** te lleva al perfil para comprobarlo. Si dejas una vacía, desaparece de la web.
+- **Mensajes de WhatsApp:** el texto con el que se abre WhatsApp en cada caso: **Asesoría general**, **Consulta de un modelo**, **Pedido: saludo**, **Pedido: cierre** y **Soporte técnico**. Debajo de cada uno ves dónde se usa, cuántos caracteres lleva (máximo 500) y, en **Así llega**, cómo lo recibirá la tienda. El cliente puede cambiar el texto antes de enviarlo.
+  - En **Consulta de un modelo** deja `{modelo}` tal cual, una sola vez: se cambia solo por el nombre y la versión de la moto. En los demás mensajes no se usa.
+  - **Sin emojis** (ni símbolos como ® o ™): en WhatsApp Web se ven como «�» y el panel no deja guardarlos. El aviso te dice cuál quitar.
+- **Número de WhatsApp (solo administrador):** a ese número llegan todos los pedidos y consultas de la web. Para cambiarlo, escríbelo (51 y las 9 cifras del móvil, sin espacios) y repítelo en **Repite el número nuevo**. Debajo ves cómo quedará en la web ("En la web se ve como +51 …"). Pulsa **Probar enlace** antes de guardar: abre WhatsApp con ese número para comprobar que es el correcto. El editor ve el número, pero no puede cambiarlo; también puede usar **Probar enlace**.
+
+Pulsa **Guardar redes y WhatsApp**. Solo se guarda lo que cambiaste, y la web se actualiza en unos minutos. Si otra persona guardó esta pestaña mientras editabas, el panel carga lo actual y te pide repetir tus cambios.
 
 ## 5. Agregar un producto nuevo (solo administrador)
 
@@ -273,6 +287,9 @@ No hace falta esperar a que termine para seguir editando otras cosas; cada guard
 | "La versión Premium no puede ser más barata que la Estándar" | Regla de la tienda | Cambiar primero la otra versión |
 | "Alguien modificó esta ficha; se ha recargado" | Otra persona guardó la misma ficha antes que tú | Repetir tu cambio sobre los datos recargados |
 | "Cierra el editor y vuelve a abrirlo…" | Lo mismo, dentro del editor | Cancelar, abrir de nuevo y repetir |
+| "Alguien guardó las redes o los mensajes mientras editabas…" | Otra persona guardó la pestaña Redes y WhatsApp antes que tú | Repetir tu cambio sobre lo que se ha cargado (sección 4e) |
+| "… quita «…», en WhatsApp Web los emojis y algunos símbolos se ven como «�»" | Un mensaje de WhatsApp lleva un emoji o un símbolo | Quitar el carácter que indica y volver a guardar |
+| "Los dos números no coinciden…" | El número de WhatsApp y su repetición son distintos (administrador) | Escribir el mismo número en los dos campos |
 | "No se ha guardado:" seguido de una lista | Faltan datos o hay un valor incorrecto | Corregir lo que indica cada línea |
 | "Ruta de destino no permitida" / "el fichero no es un PDF" | El archivo no es un PDF | Elegir un PDF real |
 | "El PDF pesa … el máximo es 10 MB" | Archivo demasiado grande | Comprimir el PDF (por ejemplo con "Guardar como tamaño reducido") |
@@ -285,4 +302,4 @@ No hace falta esperar a que termine para seguir editando otras cosas; cada guard
 
 ## 12. Cosas que siguen haciéndose fuera del panel
 
-Todas las fotos (productos, repuestos y blog: sección 6), las preguntas frecuentes, las reseñas, las categorías, los textos de la portada y el número de WhatsApp se cambian por git (los hace Diego). Pídeselos por el canal habitual.
+Todas las fotos (productos, repuestos y blog: sección 6), las preguntas frecuentes, las reseñas, las categorías y los textos de la portada se cambian por git (los hace Diego). Pídeselos por el canal habitual.
