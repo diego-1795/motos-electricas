@@ -29,6 +29,17 @@ describe('roles', () => {
     expect(canPerform('editor', 'delete')).toBe(false);
     for (const op of ['read', 'patch', 'put', 'delete'] as const) expect(canPerform('admin', op)).toBe(true);
   });
+
+  it('settings: admin y editor (el número lo filtra applySettingsPatch, ADR-041)', () => {
+    expect(canPerform('admin', 'settings')).toBe(true);
+    expect(canPerform('editor', 'settings')).toBe(true);
+  });
+
+  it('commitMessage con ámbito settings', () => {
+    expect(commitMessage('actualizar', 'redes y WhatsApp', 'william', { changes: ['redes: TikTok'] }, 'settings')).toBe(
+      'chore(settings): actualizar redes y WhatsApp por william\n\nredes: TikTok',
+    );
+  });
 });
 
 describe('rol editor (ADR-034)', () => {

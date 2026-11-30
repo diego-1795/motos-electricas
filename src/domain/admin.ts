@@ -28,13 +28,17 @@ import type { ProductTexts } from './textsEdit';
  *   DELETE /api/admin/blog/:slug             DeleteBody    → DeleteResult
  * Subidas (ADR-023, solo admin, solo PDF a public/docs):
  *   POST   /api/admin/uploads                UploadBody    → UploadResult
+ * Redes sociales y WhatsApp (ADR-041, admin y editor; el número solo el admin → 403):
+ *   GET    /api/admin/settings               → SettingsEntry
+ *   PATCH  /api/admin/settings               SettingsPatch → SettingsWriteResult (commit null si no cambia nada)
  * Errores: AdminError con el código HTTP correspondiente (401, 403, 404, 409, 422, 502).
  */
 
 import type { BlogFrontmatter } from './blogRules';
 import type { ChangePasswordBody, LoginBody } from './adminAuth';
+import type { ContactSettings, SettingsPatch } from './contactSettings';
 
-export type { BlogFrontmatter, ChangePasswordBody, LoginBody };
+export type { BlogFrontmatter, ChangePasswordBody, LoginBody, SettingsPatch };
 
 /** Roles del panel (ADR-034): el permiso va con el rol, no con la persona; cada lista puede tener varios usuarios */
 export type AdminRole = 'admin' | 'editor';
@@ -129,6 +133,18 @@ export interface WriteResult<T> {
   path: string;
   data: T;
   /** null cuando un PATCH no cambia nada: no se crea commit ni se dispara build */
+  commit: CommitInfo | null;
+}
+
+/** Redes, número y mensajes de WhatsApp (src/content/settings/contact.json, ADR-041) */
+export interface SettingsEntry {
+  data: ContactSettings;
+  sha: string;
+  path: string;
+}
+
+/** null en commit cuando el PATCH no cambia nada */
+export interface SettingsWriteResult extends SettingsEntry {
   commit: CommitInfo | null;
 }
 

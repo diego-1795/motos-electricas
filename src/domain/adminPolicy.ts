@@ -14,13 +14,15 @@ import { applyTexts, parseTexts, textsChanges, textsErrors } from './textsEdit';
 /**
  * `blog` (leer, crear, editar y borrar artículos) es de los dos roles (ADR-026); `blogImage`
  * (poner, cambiar o quitar la foto de un artículo) y `upload` (subir PDF) son de administrador
- * (ADR-023), igual que `users` (restablecer la contraseña de otro usuario, ADR-025).
+ * (ADR-023), igual que `users` (restablecer la contraseña de otro usuario, ADR-025). `settings` (redes,
+ * mensajes y número de WhatsApp, ADR-041) es de los dos roles, pero el número solo lo cambia el admin:
+ * lo filtra applySettingsPatch (contactSettings.ts) con un 403.
  */
-export type Operation = 'read' | 'patch' | 'put' | 'delete' | 'blog' | 'blogImage' | 'upload' | 'users';
+export type Operation = 'read' | 'patch' | 'put' | 'delete' | 'blog' | 'blogImage' | 'upload' | 'users' | 'settings';
 
 const PERMISSIONS: Record<AdminRole, readonly Operation[]> = {
-  admin: ['read', 'patch', 'put', 'delete', 'blog', 'blogImage', 'upload', 'users'],
-  editor: ['read', 'patch', 'blog'],
+  admin: ['read', 'patch', 'put', 'delete', 'blog', 'blogImage', 'upload', 'users', 'settings'],
+  editor: ['read', 'patch', 'blog', 'settings'],
 };
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -209,8 +211,8 @@ export function applyPartPatch(original: Part, patch: PartPatch): PatchResult<Pa
 
 export const MAX_REASON_LENGTH = 300;
 
-/** Ámbito del commit: catálogo (productos/repuestos), blog o assets (subidas). */
-export type CommitScope = 'catalog' | 'blog' | 'assets';
+/** Ámbito del commit: catálogo (productos/repuestos), blog, assets (subidas) o settings (redes y WhatsApp, ADR-041). */
+export type CommitScope = 'catalog' | 'blog' | 'assets' | 'settings';
 
 /** Mensaje de commit: `chore(<ámbito>): <acción> <slug> por <usuario>` + motivo y detalle en el cuerpo. */
 export function commitMessage(
