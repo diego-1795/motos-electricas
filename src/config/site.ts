@@ -1,6 +1,17 @@
+import contactRaw from '../content/settings/contact.json';
+import { parseContactSettings, phoneDisplay } from '../domain/contactSettings';
+
+/** Redes, número y mensajes de WhatsApp: se editan desde el panel (ADR-041). Un dato mal formado rompe el build. */
+const contact = (() => {
+  const r = parseContactSettings(contactRaw);
+  if (!r.ok) throw new Error(`src/content/settings/contact.json no es válido:\n- ${r.errors.join('\n- ')}`);
+  return r.value;
+})();
+
 /**
  * Configuración centralizada del sitio.
- * Única fuente de verdad para marca, contacto y parámetros comerciales.
+ * Única fuente de verdad para marca, contacto y parámetros comerciales. Redes, número de WhatsApp y
+ * mensajes predefinidos salen de src/content/settings/contact.json (ADR-041).
  * Nunca hardcodear estos valores en componentes.
  */
 export const site = {
@@ -14,22 +25,19 @@ export const site = {
   address: 'Calle Omega con Pj 48, Bocanegra, Callao',
   mapsUrl: 'https://maps.app.goo.gl/x3R1hTben769u2PX7',
   hours: 'Lunes a domingo: 10:00 a. m. – 8:00 p. m.',
-  /** Número visible (formato humano) */
-  phoneDisplay: '+51 989 853 431',
+  /** Número visible (formato humano), calculado del de WhatsApp */
+  phoneDisplay: phoneDisplay(contact.whatsappNumber),
   url: import.meta.env.PUBLIC_SITE_URL ?? 'https://raiden.example.com',
   locale: 'es-PE',
   lang: 'es',
   currency: 'PEN',
   country: 'PE',
-  /** Número en formato internacional sin "+", p.ej. 51987654321 (Perú) */
-  whatsappNumber: (import.meta.env.PUBLIC_WHATSAPP_NUMBER as string | undefined) ?? '51989853431',
+  /** Número en formato internacional sin "+" (51 + 9 cifras); se cambia en el panel, solo el administrador */
+  whatsappNumber: contact.whatsappNumber,
   contactEmail: (import.meta.env.PUBLIC_CONTACT_EMAIL as string | undefined) ?? 'raiden.peru@gmail.com',
-  social: {
-    instagram: 'https://www.instagram.com/egmotors.peru/',
-    tiktok: 'https://www.tiktok.com/@egmotors.peru',
-    facebook: 'https://www.facebook.com/EGMOTORSPERU',
-    youtube: '',
-  },
+  social: contact.social,
+  /** Mensajes predefinidos de WhatsApp (sin emojis, ADR-039); solo los usa WhatsAppMessageBuilder */
+  messages: contact.messages,
   /**
    * Garantía comercial de la gama (meses, motor y batería; cliente 2026-11-04).
    * Las fichas llevan su propio `specs.warrantyMonths`; un test comprueba que coinciden.

@@ -8,7 +8,8 @@
 # Requisitos (GitHub → Settings → Secrets and variables → Actions):
 #   - Secret CLOUDFLARE_API_TOKEN  : token con permiso "Cloudflare Pages: Edit" únicamente.
 #   - Secret CLOUDFLARE_ACCOUNT_ID : ID de la cuenta.
-#   - Variables (no secretas) PUBLIC_SITE_URL y PUBLIC_WHATSAPP_NUMBER del entorno "production".
+#   - Variable (no secreta) PUBLIC_SITE_URL del entorno "production". El número de WhatsApp se edita en el panel
+#     (src/content/settings/contact.json, ADR-041).
 #
 # Seguridad (auditoría 2026-11-08): el build (npm ci --ignore-scripts, sin secretos) y el despliegue (sin
 # npm ci, solo el artefacto) son jobs separados, de modo que ni una dependencia con postinstall ni el código
@@ -43,7 +44,6 @@ jobs:
       name: ${{ inputs.branch == 'main' && 'production' || 'preview' }}
     env:
       PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
-      PUBLIC_WHATSAPP_NUMBER: ${{ vars.PUBLIC_WHATSAPP_NUMBER }}
       PUBLIC_CONTACT_EMAIL: ${{ vars.PUBLIC_CONTACT_EMAIL }}
       PUBLIC_ANALYTICS: ${{ vars.PUBLIC_ANALYTICS }}
       PUBLIC_CF_BEACON_TOKEN: ${{ vars.PUBLIC_CF_BEACON_TOKEN }}

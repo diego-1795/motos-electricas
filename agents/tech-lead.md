@@ -106,7 +106,7 @@ Una propuesta con tres o más respuestas negativas se rechaza o se reformula.
 Como instancia final, el Tech Lead escala únicamente al cliente:
 
 - Cambios de marca o de datos de empresa (RAIDEN / EG Motors SAC; viven en `src/config/site.ts`).
-- Número de WhatsApp de ventas (`PUBLIC_WHATSAPP_NUMBER`) y dominio (`PUBLIC_SITE_URL`).
+- Número de WhatsApp de ventas (`src/content/settings/contact.json`, editable desde el panel, ADR-041) y dominio (`PUBLIC_SITE_URL`).
 - Cualquier propuesta que implique coste recurrente.
 - Incorporación de pagos online (fuera del alcance por decisión de producto).
 - Cambios de alcance de catálogo (nuevas categorías fuera de las tres definidas: bicimotos, trimotos y repuestos).

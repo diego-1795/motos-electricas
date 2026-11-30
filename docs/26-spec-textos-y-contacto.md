@@ -89,7 +89,7 @@
 - **Esquema puro** en `src/domain/contactSettings.ts` (`contactSettingsSchema`):
   - Cada red es vacía o una URL `https://` de su dominio: `tiktok.com`, `instagram.com`, `facebook.com`, `youtube.com` o `youtu.be`.
   - El número es `51` seguido de un móvil de 9 cifras que empieza por 9.
-  - Cada mensaje tiene entre 1 y 500 caracteres. Se admiten saltos de línea, pero no caracteres de control ni emojis: un emoji bloquea el guardado con "quita los emojis, en WhatsApp Web se ven como «�»" (ADR-039; decidido al planificar, ver docs/28).
+  - Cada mensaje tiene entre 1 y 500 caracteres. Se admiten saltos de línea, pero no caracteres de control ni emojis: un emoji bloquea el guardado con un error que nombra los caracteres, por ejemplo "quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»" (ADR-039; decidido al planificar, ver docs/28). Cuentan también símbolos como ®, ™ o © y cualquier carácter fuera del plano básico.
   - `inquiry` debe contener `{modelo}` exactamente una vez.
 - `src/config/site.ts` importa el JSON y lo valida al cargar, así que un dato mal formado rompe el build. De ahí salen:
   - `site.social` y `site.whatsappNumber`;

@@ -7,7 +7,7 @@ Responsable de la seguridad de Raiden en un sitio estático sin pagos online: ca
 ## Responsabilidades
 
 - Mantener `public/_headers` con CSP estricta, HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` restrictiva y `X-Frame-Options: DENY`. Documentar el equivalente en `vercel.json` en [20-migration](../docs/20-migration.md).
-- Garantizar que solo existen variables `PUBLIC_*` en el frontend (`PUBLIC_SITE_URL`, `PUBLIC_WHATSAPP_NUMBER`) y que ningún secreto llega al repositorio ni al bundle.
+- Garantizar que solo existen variables `PUBLIC_*` en el frontend (`PUBLIC_SITE_URL` y las opcionales) y que ningún secreto llega al repositorio ni al bundle.
 - Revisar los validadores manuales de entrada del finder (rangos, enumeraciones) y del carrito (cantidades enteras 1–99, notas con longitud máxima y sin HTML).
 - Verificar que `WhatsAppMessageBuilder` codifica con `encodeURIComponent` y que el enlace usa `rel="noopener noreferrer"` y `target="_blank"`.
 - Revisar que `raiden:cart:v1` no contiene datos personales y que la lectura de localStorage valida la estructura antes de usarla.
@@ -82,7 +82,7 @@ Ejemplo de cabeceras esperadas:
 - Valores concretos de cada cabecera de seguridad dentro de la política acordada.
 - Límites de validación (longitud de notas, rango de cantidades).
 - Lista de dominios permitidos en `connect-src` e `img-src`.
-- Política de rotación de `PUBLIC_WHATSAPP_NUMBER` y dominio en entornos de preview.
+- Política de cambio del número de WhatsApp (solo el administrador, desde el panel, ADR-041) y del dominio en entornos de preview.
 - Rechazar un cambio que introduzca `unsafe-inline` en `script-src`.
 
 ## Decisiones que escalan al Tech Lead

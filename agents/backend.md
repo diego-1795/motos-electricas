@@ -45,7 +45,7 @@ Responsable del dominio, los servicios y la capa de datos de Raiden: `src/domain
 | Criterio | Verificación |
 |---|---|
 | `WhatsAppMessageBuilder` produce el mensaje del brief | Test con snapshot: cabecera, bloques por ítem, `Total estimado`, `Notas`, cierre |
-| Salida URL-encoded válida | Test: `decodeURIComponent(href)` devuelve el mensaje original y el enlace empieza por `https://wa.me/<PUBLIC_WHATSAPP_NUMBER>?text=` |
+| Salida URL-encoded válida | Test: `decodeURIComponent(href)` devuelve el mensaje original y el enlace empieza por `https://wa.me/<número de contact.json>?text=` (ADR-041) |
 | Reducer del carrito | Tests: añadir, incrementar, decrementar a 0 elimina, variante distinta crea línea nueva |
 | Pricing | Total con variante + repuestos (p. ej. batería adicional), formato `S/ 1,650` |
 | Scoring del finder | Entradas inválidas rechazadas; puntuación determinista y ordenada |

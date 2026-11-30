@@ -1,0 +1,16 @@
+{
+  "social": {
+    "tiktok": "https://www.tiktok.com/@raiden.peru",
+    "instagram": "https://www.instagram.com/raiden.peru/",
+    "facebook": "https://www.facebook.com/RaidenPeruOficial/",
+    "youtube": ""
+  },
+  "whatsappNumber": "51989853431",
+  "messages": {
+    "general": "Hola, me gustaría recibir asesoría para elegir mi bicimoto eléctrica RAIDEN.",
+    "inquiry": "Hola, me interesa el modelo {modelo}. ¿Pueden darme más información sobre disponibilidad, precio y condiciones de compra?",
+    "orderGreeting": "Hola, estoy interesado en realizar el siguiente pedido:",
+    "orderClosing": "¿Pueden confirmarme disponibilidad y condiciones de compra?",
+    "support": "Hola, necesito soporte técnico para mi bicimoto RAIDEN. Modelo: ___ . Problema: ___"
+  }
+}

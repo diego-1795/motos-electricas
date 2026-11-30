@@ -3,6 +3,7 @@ import { isUsername, normalizeUsername } from './adminAuth';
 import type { Part, Product } from './types';
 import { partSpecsChanges, partSpecsErrors, specsChanges } from './specsEdit';
 import { stockErrors } from './stock';
+import { applyTexts, parseTexts, textsChanges, textsErrors } from './textsEdit';
 
 /**
  * Política de roles del panel (ADR-018, ADR-025, ADR-026). Pura: la aplican las Pages Functions
@@ -13,13 +14,15 @@ import { stockErrors } from './stock';
 /**
  * `blog` (leer, crear, editar y borrar artículos) es de los dos roles (ADR-026); `blogImage`
  * (poner, cambiar o quitar la foto de un artículo) y `upload` (subir PDF) son de administrador
- * (ADR-023), igual que `users` (restablecer la contraseña de otro usuario, ADR-025).
+ * (ADR-023), igual que `users` (restablecer la contraseña de otro usuario, ADR-025). `settings` (redes,
+ * mensajes y número de WhatsApp, ADR-041) es de los dos roles, pero el número solo lo cambia el admin:
+ * lo filtra applySettingsPatch (contactSettings.ts) con un 403.
  */
-export type Operation = 'read' | 'patch' | 'put' | 'delete' | 'blog' | 'blogImage' | 'upload' | 'users';
+export type Operation = 'read' | 'patch' | 'put' | 'delete' | 'blog' | 'blogImage' | 'upload' | 'users' | 'settings';
 
 const PERMISSIONS: Record<AdminRole, readonly Operation[]> = {
-  admin: ['read', 'patch', 'put', 'delete', 'blog', 'blogImage', 'upload', 'users'],
-  editor: ['read', 'patch', 'blog'],
+  admin: ['read', 'patch', 'put', 'delete', 'blog', 'blogImage', 'upload', 'users', 'settings'],
+  editor: ['read', 'patch', 'blog', 'settings'],
 };
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -49,7 +52,7 @@ export type PatchResult<T> = { ok: true; value: T; changes: string[] } | { ok: f
 
 // specs / variantSpecs / specs (repuestos): especificaciones, también para el editor (ADR-032)
 // stock: unidades (ADR-035), también para el editor
-const PRODUCT_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'prices', 'specs', 'variantSpecs', 'stock']);
+const PRODUCT_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'prices', 'specs', 'variantSpecs', 'stock', 'texts']);
 const PART_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'price', 'specs', 'stock']);
 
 function unknownKeys(body: object, allowed: Set<string>): string[] {
@@ -63,7 +66,8 @@ function priceErrors(amount: unknown, label: string): string[] {
 }
 
 /**
- * Aplica un ProductPatch sobre la ficha actual. Solo toca `variants[].price.amount` y `hidden`;
+ * Aplica un ProductPatch sobre la ficha actual. Solo toca precios (`variants[].price.amount`), `hidden`,
+ * stock, especificaciones y `texts` (subtítulo, claim, descripciones, destacados, tecnología, FAQ y SEO);
  * cualquier otra clave o un variantId desconocido se rechaza. Devuelve una copia (no muta).
  */
 export function applyProductPatch(original: Product, patch: ProductPatch): PatchResult<Product> {
@@ -139,6 +143,21 @@ export function applyProductPatch(original: Product, patch: ProductPatch): Patch
     if (Object.values(vs).some((o) => o !== null && !isPlainObject(o))) return { ok: false, errors: ['variantSpecs: cada versión debe ser un objeto o null'] };
   }
 
+  // Textos (ADR-040): forma y límites aquí; el servidor revalida después la ficha completa
+  if (patch.texts !== undefined) {
+    const parsed = parseTexts(patch.texts, original.variants.map((v) => v.id));
+    if (!parsed.ok) return { ok: false, errors: parsed.errors };
+    const errs = textsErrors(parsed.value, Object.fromEntries(original.variants.map((v) => [v.id, v.name])));
+    if (errs.length) return { ok: false, errors: errs };
+    const next = applyTexts(value, parsed.value);
+    const c = textsChanges(value, next);
+    if (c.length) {
+      changes.push(`textos: ${c.join(', ')}`);
+      Object.assign(value, next);
+      if (!next.seo) delete value.seo;
+    }
+  }
+
   // La Premium nunca más barata que la Estándar (ADR-017), también desde el panel.
   const est = value.variants.find((v) => v.tier === 'estandar');
   const prem = value.variants.find((v) => v.tier === 'premium');
@@ -192,8 +211,8 @@ export function applyPartPatch(original: Part, patch: PartPatch): PatchResult<Pa
 
 export const MAX_REASON_LENGTH = 300;
 
-/** Ámbito del commit: catálogo (productos/repuestos), blog o assets (subidas). */
-export type CommitScope = 'catalog' | 'blog' | 'assets';
+/** Ámbito del commit: catálogo (productos/repuestos), blog, assets (subidas) o settings (redes y WhatsApp, ADR-041). */
+export type CommitScope = 'catalog' | 'blog' | 'assets' | 'settings';
 
 /** Mensaje de commit: `chore(<ámbito>): <acción> <slug> por <usuario>` + motivo y detalle en el cuerpo. */
 export function commitMessage(

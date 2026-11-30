@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useRef } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 
 interface Props {
   title: string;
@@ -18,7 +18,9 @@ export default function Modal({ title, onClose, children, wide = false }: Props)
   const unmounting = useRef(false);
   const id = useId();
 
-  useEffect(() => {
+  // En layout: el diálogo ya está abierto cuando corren los useEffect de su contenido, así un hijo que enfoca algo
+  // al montarse (p. ej. "Revisa los textos", ADR-040) no queda pisado por el foco inicial de showModal()
+  useLayoutEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
     return () => {

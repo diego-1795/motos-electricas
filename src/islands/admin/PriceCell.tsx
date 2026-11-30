@@ -11,7 +11,8 @@ interface Props {
   amount: number;
   /** Comprobación previa al guardado (Premium ≥ Estándar); devuelve el error o null */
   validate?: (cents: number) => string | null;
-  onSave: (cents: number) => Promise<void>;
+  /** 'back': no se guardó ("Volver" desde "Revisa los textos", ADR-040) y el importe sigue escrito */
+  onSave: (cents: number) => Promise<'saved' | 'back'>;
   testId?: string;
 }
 
@@ -70,8 +71,7 @@ export default function PriceCell({ label, name, amount, validate, onSave, testI
     setSaving(true);
     setError(null);
     try {
-      await onSave(parsed);
-      refocus.current = true;
+      if ((await onSave(parsed)) === 'saved') refocus.current = true;
     } catch (err) {
       setError(handleError(err));
     } finally {

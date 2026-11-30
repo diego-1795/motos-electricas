@@ -24,6 +24,8 @@ export interface AdminCtx {
   handleError(err: unknown): string;
   /** Vuelve a pedir el catálogo (conserva usuario y pestaña) */
   reload(): Promise<void>;
+  /** Se resuelve cuando termina la recarga del catálogo en curso (al momento si no hay ninguna) */
+  whenReloaded(): Promise<void>;
   /** Se incrementa en cada recarga del catálogo: las celdas descartan ediciones a medias */
   reloadSeq: number;
   /**
@@ -31,6 +33,8 @@ export interface AdminCtx {
    * sin esperar al re-render). Dos escrituras seguidas sobre la misma fila usan así el sha correcto.
    */
   latestSha(kind: AdminKind, slug: string): string | undefined;
+  /** Entrada más reciente conocida de una ficha (datos y sha), con la misma copia síncrona que `latestSha` */
+  latestEntry(kind: AdminKind, slug: string): CatalogEntry<Product | Part> | undefined;
 }
 
 export const AdminContext = createContext<AdminCtx | null>(null);
@@ -44,6 +48,8 @@ export function useAdmin(): AdminCtx {
 export const CONFLICT_MESSAGE = 'Alguien modificó esta ficha; se ha recargado';
 /** Editor de ficha tras un 409: su formulario parte de la versión antigua y no debe volver a guardarse */
 export const STALE_EDITOR_MESSAGE = 'Cierra el editor y vuelve a abrirlo para partir de la versión actual; después repite tus cambios.';
+/** "Revisa los textos" de un precio tras un 409: la tabla ya se ha recargado con la versión actual */
+export const STALE_REVIEW_MESSAGE = 'Pulsa «Volver»: la tabla ya muestra la versión actual de la ficha. Después repite el cambio de precio.';
 
 export const roleLabel: Record<AdminUser['role'], string> = { admin: 'Administrador', editor: 'Editor' };
 
@@ -53,10 +59,10 @@ export const kindLabel: Record<AdminKind, { singular: string; plural: string }> 
 };
 
 /**
- * Pestañas del panel: productos, promociones, repuestos y blog. "Promociones" no es otra colección: son los
- * productos con categoría promociones, separados de los demás en su propia pestaña (ADR-033).
+ * Pestañas del panel: productos, promociones, repuestos, blog y "Redes y WhatsApp" (ADR-041). "Promociones" no es otra
+ * colección: son los productos con categoría promociones, separados de los demás en su propia pestaña (ADR-033).
  */
-export type AdminTab = 'products' | 'promociones' | 'repuestos' | 'blog';
+export type AdminTab = 'products' | 'promociones' | 'repuestos' | 'blog' | 'contacto';
 
 export const isPromo = (p: Product): boolean => p.category === 'promociones';
 

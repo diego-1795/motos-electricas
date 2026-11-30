@@ -1,10 +1,14 @@
 import type { Cart, CartItem, WhatsAppRequest } from '../../domain/types';
 import { cartTotal } from '../../domain/cart';
 import { formatMoney } from '../../domain/money';
+import { fillModel } from '../../domain/contactSettings';
+import { site } from '../../config/site';
 
 /**
  * Único punto del sistema que construye mensajes y enlaces de WhatsApp.
  * Los componentes NUNCA montan el texto ni el número por su cuenta.
+ * Los textos predefinidos (asesoría, consulta, pedido y soporte) salen de site.messages, es decir, de
+ * src/content/settings/contact.json, que se edita desde el panel (ADR-041); este sigue siendo el único sitio que los monta.
  */
 
 export interface WhatsAppBuilderOptions {
@@ -16,10 +20,10 @@ export interface WhatsAppBuilderOptions {
 
 /*
  * Sin emojis (ADR-039): WhatsApp Web los muestra como "�" aunque el enlace los lleve bien
- * codificados. Un test (`whatsapp-no-emoji.test.ts`) impide volver a meterlos.
+ * codificados. Un test (`whatsapp-no-emoji.test.ts`) impide volver a meterlos, y el panel no deja guardarlos.
  */
-const DEFAULT_GREETING = 'Hola, estoy interesado en realizar el siguiente pedido:';
-const DEFAULT_CLOSING = '¿Pueden confirmarme disponibilidad y condiciones de compra?';
+const DEFAULT_GREETING = site.messages.orderGreeting;
+const DEFAULT_CLOSING = site.messages.orderClosing;
 
 /** Evita que el usuario inyecte saltos o marcado raro en las notas */
 export function sanitizeNotes(notes: string): string {
@@ -50,10 +54,12 @@ export function buildMessage(cart: Cart, opts: Pick<WhatsAppBuilderOptions, 'gre
   return blocks.join('\n\n');
 }
 
-/** Mensaje corto para "Consultar por WhatsApp" desde una ficha de producto */
+/**
+ * Mensaje corto para "Consultar por WhatsApp" desde una ficha de producto ({modelo} → "Nombre (Versión)"). La regla está
+ * en fillModel, la misma que usa la vista previa del panel.
+ */
 export function buildInquiryMessage(productName: string, variantName?: string): string {
-  const v = variantName ? ` (${variantName})` : '';
-  return `Hola, me interesa el modelo ${productName}${v}. ¿Pueden darme más información sobre disponibilidad, precio y condiciones de compra?`;
+  return fillModel(site.messages.inquiry, productName, variantName);
 }
 
 /* ---------- Formulario de contacto (sin backend) ---------- */
@@ -92,7 +98,10 @@ export function buildContactMessage(d: ContactFormData): string {
 }
 
 /** Mensaje de soporte para /servicio-tecnico (campos a rellenar por el cliente) */
-export const SUPPORT_MESSAGE = 'Hola, necesito soporte técnico para mi bicimoto RAIDEN. Modelo: ___ . Problema: ___';
+export const SUPPORT_MESSAGE = site.messages.support;
+
+/** Asesoría general: botón flotante y botones sin mensaje propio */
+export const GENERAL_MESSAGE = site.messages.general;
 
 export function buildMailto(email: string, subject: string, body: string): string {
   return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;

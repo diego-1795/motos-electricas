@@ -14,7 +14,7 @@ Raiden es un sitio 100 % estático sin cuentas de usuario, sin pagos online y si
 | Activo | Amenaza | Control |
 |---|---|---|
 | HTML/JS servido | XSS vía notas del carrito o parámetros URL | Escape por defecto de Astro/Preact; sin `set:html`/`innerHTML` con entrada de usuario; CSP con `script-src 'self'` (sin `unsafe-inline` en scripts) |
-| Enlace `wa.me` | Inyección de texto, cambio de número, URL excesiva | Número solo desde `src/config/site.ts` (`PUBLIC_WHATSAPP_NUMBER`), nunca de props/URL/localStorage; `sanitizeNotes` (control chars fuera, longitud máxima); `encodeURIComponent` sobre el mensaje completo; el mensaje es **visible para el usuario en WhatsApp antes de enviarlo** |
+| Enlace `wa.me` | Inyección de texto, cambio de número, URL excesiva | Número solo desde `src/content/settings/contact.json` vía `src/config/site.ts` (ADR-041; validado en build, solo el administrador lo cambia en el panel), nunca de props/URL/localStorage; `sanitizeNotes` (control chars fuera, longitud máxima); `encodeURIComponent` sobre el mensaje completo; el mensaje es **visible para el usuario en WhatsApp antes de enviarlo** |
 | Carrito | Alteración de precios o ítems | Solo en `localStorage` (`raiden:cart:v1`) con `{productId, variantId, colorId, quantity}`; precios recalculados desde el catálogo en cada render; estructura validada al hidratar |
 | Datos personales | Fuga / RGPD | **No se almacena PII**: ni nombre, ni teléfono, ni email, ni notas persistidas; sin cookies ni trackers; analítica opcional sin cookies |
 | Clickjacking | Iframe malicioso | `X-Frame-Options: DENY` + `frame-ancestors 'none'` |
@@ -49,7 +49,7 @@ Notas sobre la CSP:
 
 ## Variables de entorno
 
-- En el build y el cliente, únicamente `PUBLIC_SITE_URL`, `PUBLIC_WHATSAPP_NUMBER`, `PUBLIC_CONTACT_EMAIL`, `PUBLIC_ANALYTICS` y `PUBLIC_CF_BEACON_TOKEN`. Todas acaban en el bundle: **nunca** pongas un secreto en una variable `PUBLIC_*`.
+- En el build y el cliente, únicamente `PUBLIC_SITE_URL`, `PUBLIC_CONTACT_EMAIL`, `PUBLIC_ANALYTICS` y `PUBLIC_CF_BEACON_TOKEN`. Todas acaban en el bundle: **nunca** pongas un secreto en una variable `PUBLIC_*`.
 - Las Pages Functions del panel leen `SESSION_SECRET` (secreto), `ADMIN_INITIAL_PASSWORDS` (hashes), `GITHUB_TOKEN` (secreto) y el binding KV `ADMIN_KV`, solo en Cloudflare Pages (o `.dev.vars`, ignorado por git). Jamás se leen desde `src/` ni se registran en logs ([docs/19-deployment](./docs/19-deployment.md) §12).
 - Contraseñas: nunca en claro en el repositorio ni en el chat; `npm run admin:password` genera la temporal y su hash.
 

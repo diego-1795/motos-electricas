@@ -75,7 +75,6 @@ concurrency:
   cancel-in-progress: true
 env:
   PUBLIC_SITE_URL: https://ci.raiden.invalid
-  PUBLIC_WHATSAPP_NUMBER: "51987654321"
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -139,8 +138,8 @@ El despliegue no lo hace Actions: Cloudflare Pages construye desde el push a `ma
 
 | Entorno | Origen | URL | WhatsApp | Analítica | Indexable |
 |---|---|---|---|---|---|
-| Local | `npm run dev` | `http://localhost:4321` | Número de pruebas en `.env` | `console` | No |
-| Preview | Rama `feat/*`, `fix/*`, `content/*` | `https://<rama>.motos-electricas.pages.dev` | Número de pruebas | `console` | No (`noindex`) |
+| Local | `npm run dev` | `http://localhost:4321` | Número real (`contact.json`, ADR-041) | `console` | No |
+| Preview | Rama `feat/*`, `fix/*`, `content/*` | `https://<rama>.motos-electricas.pages.dev` | Número real (`contact.json`, ADR-041) | `console` | No (`noindex`) |
 | Producción | `main` | `https://raiden.com.pe` | Número real | `cloudflare` | Sí |
 
 `.env.example` versionado con todas las `PUBLIC_*` documentadas; `.env` en `.gitignore`.
@@ -203,9 +202,9 @@ El formato se verifica en CI con `npx prettier --check .` dentro del job `check`
 
 ### Cambio de número de WhatsApp
 
-1. Nuevo número en formato E.164 sin `+` (p. ej. `51989853431`), verificado con un enlace `wa.me` manual desde móvil.
-2. Actualizar `PUBLIC_WHATSAPP_NUMBER` en el entorno Production del hosting.
-3. Lanzar "Retry deployment" del último deploy de `main` (el valor se lee en build).
+1. El administrador entra en el panel → **Redes y WhatsApp** y escribe el número nuevo dos veces (`51` y las 9 cifras del móvil, sin espacios ni `+`).
+2. Pulsa **Probar enlace** para comprobar que abre el chat correcto y después **Guardar redes y WhatsApp**: el panel hace el commit en `src/content/settings/contact.json` (ADR-041) y la web se reconstruye sola. `PUBLIC_WHATSAPP_NUMBER` ya no se usa.
+3. Esperar al deploy de `main` (unos 3 minutos).
 4. Verificar en producción el `href` del botón del carrito y el test E2E de enlace WhatsApp ([16-whatsapp-commerce](./16-whatsapp-commerce.md)).
 5. Mantener el número antiguo operativo 30 días con mensaje de redirección.
 

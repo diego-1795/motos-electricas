@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { validateBlogHtml } from '../../src/domain/blogHtml';
-import type { AdminCatalog, AdminError, AdminUser, BlogEntry, BlogSummary, CatalogEntry, DeployStatus, UploadResult, WriteResult } from '../../src/domain/admin';
+import type { AdminCatalog, AdminError, AdminUser, BlogEntry, BlogSummary, CatalogEntry, DeployStatus, SettingsEntry, SettingsPatch, UploadResult, WriteResult } from '../../src/domain/admin';
+import { applySettingsPatch, phoneDisplay, type ContactSettings } from '../../src/domain/contactSettings';
 import type { Part, Product } from '../../src/domain/types';
+import { applyTexts, type ProductTexts } from '../../src/domain/textsEdit';
 import { makePart, makeProduct, premiumVariant, variant } from '../unit/fixtures';
 
 /**
@@ -107,13 +110,16 @@ interface MockOptions {
   mustChange?: boolean;
 }
 
+/** Redes, número y mensajes tal como están en el repositorio (ADR-041); el número real no se escribe en los tests */
+const contactJson = JSON.parse(readFileSync('src/content/settings/contact.json', 'utf8')) as ContactSettings;
+
 /** Contraseña que acepta el mock de /auth/login y /auth/password (como la temporal asignada por el administrador) */
 const MOCK_PASSWORD = 'Temporal-1234-abcd';
 
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-const PRODUCT_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'prices', 'specs', 'variantSpecs', 'stock']);
+const PRODUCT_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'prices', 'specs', 'variantSpecs', 'stock', 'texts']);
 const PART_PATCH_KEYS = new Set(['sha', 'reason', 'hidden', 'price', 'specs', 'stock']);
 
 async function mockApi(page: Page, opts: MockOptions) {
@@ -125,6 +131,9 @@ async function mockApi(page: Page, opts: MockOptions) {
   const commitOf = (message: string) => ({ sha: 'c0ffee', url: 'https://github.com/x/y/commit/c0ffee', message });
   let session = !opts.loggedOut;
   let mustChange = Boolean(opts.mustChange);
+  let settings: SettingsEntry = { data: clone(contactJson), sha: 'sha-settings-1', path: 'src/content/settings/contact.json' };
+  /** writeStatus 409: el primer PATCH de /settings choca con un guardado ajeno */
+  let settingsConflict = opts.writeStatus === 409;
 
   await page.route('**/api/admin/**', async (route) => {
     const req = route.request();
@@ -200,6 +209,25 @@ async function mockApi(page: Page, opts: MockOptions) {
         return json(route, 200, { ...saved, commit: commitOf(entry ? 'actualizar' : 'crear') });
       }
       return json(route, 405, { code: 'bad_request', error: 'método' });
+    }
+
+    // Redes y WhatsApp (ADR-041): los dos roles; el número solo el administrador (403 como el servidor)
+    if (path === '/settings' && method === 'GET') return json(route, 200, settings);
+    if (path === '/settings' && method === 'PATCH') {
+      const b = body as SettingsPatch;
+      if (opts.writeError) return json(route, opts.writeError.status, opts.writeError.body);
+      if (settingsConflict) {
+        settingsConflict = false;
+        // Otro usuario guardó antes: el repositorio avanza y la petición llega con el sha viejo
+        settings = { ...settings, sha: 'sha-settings-2', data: { ...settings.data, social: { ...settings.data.social, youtube: 'https://www.youtube.com/@otro' } } };
+      }
+      if (b.sha !== settings.sha) return json(route, 409, { code: 'conflict', error: 'Las redes y los mensajes de WhatsApp cambiaron desde que los cargaste: recarga e inténtalo de nuevo' });
+      // Mismas reglas que el servidor: el editor que cambia el número → 403; datos inválidos → 422; sin cambios → sin commit
+      const r = applySettingsPatch(settings.data, b, opts.role);
+      if (!r.ok) return r.forbidden ? json(route, 403, { code: 'forbidden', error: r.errors[0] }) : json(route, 422, { code: 'validation', error: 'Revisa los datos de redes y WhatsApp', details: r.errors });
+      if (!r.changes.length) return json(route, 200, { ...settings, commit: null });
+      settings = { ...settings, sha: `${settings.sha}-new`, data: r.value };
+      return json(route, 200, { ...settings, commit: commitOf('actualizar') });
     }
 
     if (method === 'GET' && path === '/me') {
@@ -306,6 +334,8 @@ function applyPatch(data: Product | Part, patch: Record<string, unknown>): Produ
       else delete v.specsOverride;
     }
   }
+  // Textos (ADR-040)
+  if ('variants' in out && patch.texts && typeof patch.texts === 'object') return applyTexts(out as Product, patch.texts as ProductTexts);
   if (!('variants' in out) && Array.isArray(patch.specs)) {
     if (patch.specs.length) out.specs = clone(patch.specs) as Part['specs'];
     else delete out.specs;
@@ -371,12 +401,12 @@ test.describe('Panel de administración', () => {
     await expect(page.getByRole('button', { name: /Editar ficha/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Borrar/ })).toHaveCount(0);
     // Ni siquiera en el DOM: sin botón "Nuevo", sin diálogos de administrador ni selector de modo local.
-    // La columna "Acciones" solo trae "Especificaciones" (ADR-032)
+    // La columna "Acciones" solo trae "Especificaciones" (ADR-032) y "Textos" (ADR-040)
     await expect(page.locator('[data-admin-new], [data-admin-editor], [data-admin-delete], [data-admin-duplicate], [data-admin-simulate]')).toHaveCount(0);
     await expect(page.locator('[data-admin-table="products"] thead th')).toHaveCount(7);
-    await expect(page.locator('[data-admin-row="aguila-test"] .adm-td-actions').getByRole('button')).toHaveText(['Especificaciones']);
-    // Productos, Promociones (ADR-033), Repuestos y Blog (ADR-026)
-    await expect(page.getByRole('tab')).toHaveText([/Productos/, /Promociones/, /Repuestos/, 'Blog']);
+    await expect(page.locator('[data-admin-row="aguila-test"] .adm-td-actions').getByRole('button')).toHaveText(['Especificaciones', 'Textos']);
+    // Productos, Promociones (ADR-033), Repuestos, Blog (ADR-026) y Redes y WhatsApp (ADR-041)
+    await expect(page.getByRole('tab')).toHaveText([/Productos/, /Promociones/, /Repuestos/, 'Blog', 'Redes y WhatsApp']);
     await expect(page.getByRole('tab', { name: 'Blog' })).toHaveCount(1);
     // La ficha oculta lleva la insignia y el interruptor marcado
     const hiddenRow = page.locator('[data-admin-row="tigre-test"]');
@@ -665,6 +695,8 @@ test.describe('Panel de administración', () => {
     await page.locator('[data-admin-change-password]').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('Cambiar contraseña');
+    // El foco inicial del formulario no lo pisa el de showModal() (Modal abre en useLayoutEffect)
+    await expect(dialog.getByLabel('Contraseña actual')).toBeFocused();
     await dialog.getByLabel('Contraseña actual').fill(MOCK_PASSWORD);
     await dialog.getByLabel('Contraseña nueva', { exact: true }).fill('Raiden#Callao2026');
     await dialog.getByLabel('Repite la contraseña nueva').fill('Raiden#Callao2026');
@@ -856,8 +888,14 @@ test.describe('Panel de administración', () => {
     await expect(page.locator('[data-admin-table="repuestos"]')).toBeVisible();
     await page.keyboard.press('ArrowRight'); // cuarta pestaña: Blog
     await expect(page.getByRole('tab', { name: 'Blog' })).toBeFocused();
+    await page.keyboard.press('ArrowRight'); // quinta: Redes y WhatsApp (ADR-041)
+    const contactTab = page.getByRole('tab', { name: 'Redes y WhatsApp' });
+    await expect(contactTab).toBeFocused();
+    await expect(page.locator('[data-admin-contact]')).toBeVisible();
     await page.keyboard.press('ArrowRight'); // circular
     await expect(page.getByRole('tab', { name: /Productos/ })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(contactTab).toBeFocused();
     await page.keyboard.press('ArrowLeft');
     await expect(page.getByRole('tab', { name: 'Blog' })).toBeFocused();
     await page.keyboard.press('ArrowLeft');
@@ -910,6 +948,10 @@ test.describe('Panel de administración', () => {
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
     expect(html).toContain('Guía del administrador');
     expect(html).toContain('Subir PDF');
+    // Las secciones de Textos (ADR-040) y de Redes y WhatsApp (ADR-041) también salen en la ayuda del panel
+    expect(html).toContain('4d. Textos de cada moto');
+    expect(html).toContain('4e. Redes sociales y WhatsApp');
+    expect(html).toContain('Guardar redes y WhatsApp');
     await mockApi(page, { role: 'editor' });
     await openAdmin(page);
     await expect(page.locator('[data-admin-help]')).toHaveAttribute('href', '/admin/ayuda');
@@ -1309,6 +1351,15 @@ test.describe('Panel de administración', () => {
     const premium = before.variants.find((v) => v.tier === 'premium')!;
     await field(`${premium.id}.rangeKm`).fill('90');
     await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    // La batería pasa a 20 Ah y la descripción corta de Estándar dice "48V 12Ah": "Revisa los textos" la propone (ADR-040)
+    const review = dialog.locator('[data-admin-review]');
+    await expect(review.locator('[data-review-item]')).toHaveCount(1);
+    await expect(review.locator('[data-review-item="variantDescriptions.estandar"]')).toBeChecked();
+    // El aviso de validación del intento anterior desaparece al abrir la revisión
+    await expect(dialog.locator('[data-admin-specs-errors]')).toHaveCount(0);
+    // Cada casilla lleva como descripción la frase que cambia
+    await expect(review.getByRole('checkbox', { name: 'Descripción corta de Estándar' })).toHaveAccessibleDescription(/Cambia «12Ah» por «20Ah»/);
+    await review.locator('[data-review-only]').click();
     await expect(dialog).toBeHidden();
     const patch = calls.find((c) => c.method === 'PATCH')!;
     expect(patch.path).toBe('/products/aguila-test');
@@ -1320,6 +1371,454 @@ test.describe('Panel de administración', () => {
     expect(body.specs.features).toEqual(['Frenos de disco', 'Alarma']);
     expect(body.variantSpecs[premium.id]).toMatchObject({ rangeKm: 90 });
     await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+  });
+
+  test('al cambiar la potencia, "Revisa los textos" propone las frases con 350 W; desmarcar una envía un único PATCH (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-spec="powerW"]').fill('400');
+    await dialog.locator('[data-spec="features"]').fill('Motor de 350 W\nAlarma');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    const review = dialog.locator('[data-admin-review]');
+    await expect(review).toContainText('Potencia: 350 W → 400 W');
+    // Premium sobrescribe la potencia (500 W): solo cambian la descripción corta de Estándar y la característica 1
+    await expect(review.locator('[data-review-item]')).toHaveCount(2);
+    await expect(review.locator('[data-review-item="variantDescriptions.estandar"]')).toBeChecked();
+    await expect(review.locator('[data-review-item="features.0"]')).toBeChecked();
+    await expect(review.locator('[data-review-intro]')).toBeFocused();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    const results = await new AxeBuilder({ page }).include('dialog').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await review.locator('[data-review-item="features.0"]').uncheck();
+    await review.locator('[data-review-apply]').click();
+    await expect(dialog).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(1);
+    const body = patches[0]!.body as { specs: Product['specs']; texts: ProductTexts };
+    expect(Object.keys(body).sort()).toEqual(['sha', 'specs', 'texts', 'variantSpecs']);
+    expect(body.specs.powerW).toBe(400);
+    expect(body.specs.features).toEqual(['Motor de 350 W', 'Alarma']);
+    expect(body.texts.variantDescriptions).toEqual({ estandar: '400 W · 48V 12Ah', premium: '500 W · 48V 20Ah' });
+  });
+
+  test('"Revisa los textos" usa las características nuevas de cada versión y las devuelve a variantSpecs; sin textos marcados no envía texts (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-spec="premium.powerW"]').fill('600');
+    await dialog.locator('[data-spec="premium.features"]').fill('Motor de 500 W\nFrenos de disco');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    const review = dialog.locator('[data-admin-review]');
+    await expect(review).toContainText('Potencia: 500 W → 600 W');
+    await expect(review.locator('[data-review-item]')).toHaveCount(2);
+    await expect(review.locator('[data-review-item="variantFeatures.premium.0"]')).toBeChecked();
+    await expect(review).toContainText('Característica 1 de Premium');
+    await review.locator('[data-review-item="variantDescriptions.premium"]').uncheck();
+    await review.locator('[data-review-apply]').click();
+    await expect(dialog).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(1);
+    const body = patches[0]!.body as { specs: Product['specs']; variantSpecs: Record<string, { powerW?: number; features?: string[] } | null> };
+    expect(Object.keys(body).sort()).toEqual(['sha', 'specs', 'variantSpecs']);
+    expect(body.specs.powerW).toBe(350);
+    expect(body.variantSpecs.premium).toMatchObject({ powerW: 600, features: ['Motor de 600 W', 'Frenos de disco'] });
+    expect(body.variantSpecs.estandar).toBeNull();
+  });
+
+  test('un 409 en "Revisa los textos" bloquea los botones de guardar y "Volver" conserva el aviso (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor', writeStatus: 409 });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-spec="powerW"]').fill('400');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    const review = dialog.locator('[data-admin-review]');
+    await review.locator('[data-review-apply]').click();
+    const errs = dialog.locator('[data-admin-specs-errors]');
+    await expect(errs).toBeVisible();
+    await expect(review.locator('[data-review-apply]')).toHaveAttribute('aria-disabled', 'true');
+    await expect(review.locator('[data-review-only]')).toHaveAttribute('aria-disabled', 'true');
+    // Bloqueado: pulsarlo igualmente no envía otro PATCH
+    await review.locator('[data-review-only]').click({ force: true });
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(errs).toBeVisible();
+    await expect(dialog.locator('[data-admin-specs-save]')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('"Volver" desde "Revisa los textos" vuelve al formulario sin guardar (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-spec="powerW"]').fill('400');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(dialog.locator('[data-spec="powerW"]')).toHaveValue('400');
+    await expect(dialog.getByRole('button', { name: 'Guardar especificaciones' })).toBeFocused();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+  });
+
+  /** El título para Google pasa a decir el precio Estándar (S/ 1,200 en Águila Test): un cambio de ese precio lo menciona */
+  async function seoWithPrice(page: Page, slug = 'aguila-test', title = 'Águila Test | S/ 1,200') {
+    await page.locator(`[data-admin-texts-open="${slug}"]`).click();
+    const texts = page.getByRole('dialog');
+    await texts.locator('[data-text="seo.title"]').fill(title);
+    await texts.getByRole('button', { name: 'Guardar textos' }).click();
+    await expect(texts).toBeHidden();
+  }
+
+  test('un precio que sale en los textos abre "Revisa los textos"; "Guardar solo el dato" envía solo el precio (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    await expect(dialog).toContainText('Precio Estándar: S/ 1,200 → S/ 1,300');
+    await expect(dialog.locator('[data-review-item]')).toHaveCount(1);
+    await expect(dialog.locator('[data-review-item="seo.title"]')).toBeChecked();
+    await expect(dialog.locator('[data-review-intro]')).toBeFocused();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // solo el de los textos
+    const results = await new AxeBuilder({ page }).include('dialog').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await dialog.locator('[data-review-only]').click();
+    await expect(dialog).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    // El sha del guardado de los textos: la cola por ficha sigue encadenando escrituras
+    expect(patches[1]!.body).toEqual({ sha: 'sha-aguila-1-new', prices: { estandar: 130000 } });
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).toContainText('S/ 1,300');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  test('con "Guardar con los textos marcados" el precio y el SEO viajan juntos (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    await page.getByRole('dialog').locator('[data-review-apply]').click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    const last = patches[1]!.body as { prices: unknown; texts: ProductTexts };
+    expect(Object.keys(last).sort()).toEqual(['prices', 'sha', 'texts']);
+    expect(last.prices).toEqual({ estandar: 130000 });
+    expect(last.texts.seo.title).toBe('Águila Test | S/ 1,300');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).toContainText('S/ 1,300');
+    // Tras guardar, el foco vuelve al importe (la fila de Guardar/Cancelar ha desaparecido)
+    await expect(page.locator('[data-price-input="aguila-test:estandar"]')).toBeFocused();
+    // Segundo precio seguido: ya no hay nada que revisar (Premium no sale en los textos) y usa el sha del combinado
+    await page.locator('[data-price-input="aguila-test:premium"]').fill('1600');
+    await page.locator('[data-price-save="aguila-test:premium"]').click();
+    await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(3);
+    expect(calls.filter((c) => c.method === 'PATCH')[2]!.body).toEqual({ sha: 'sha-aguila-1-new-new', prices: { premium: 160000 } });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('una característica de una versión que dice el precio viaja en variantSpecs, solo de esa versión y sin texts (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const specs = page.getByRole('dialog');
+    await specs.locator('[data-spec="premium.features"]').fill('Premium por S/ 1,500\nFrenos de disco');
+    await specs.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    await expect(specs).toBeHidden();
+    await page.locator('[data-price-input="aguila-test:premium"]').fill('1600');
+    await page.locator('[data-price-save="aguila-test:premium"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('[data-review-item]')).toHaveCount(1);
+    await expect(dialog.locator('[data-review-item="variantFeatures.premium.0"]')).toBeChecked();
+    await expect(dialog).toContainText('Característica 1 de Premium');
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog).toBeHidden();
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    const body = patches[1]!.body as { variantSpecs: Record<string, { powerW?: number; features?: string[] }> };
+    expect(Object.keys(body).sort()).toEqual(['prices', 'sha', 'variantSpecs']);
+    expect(body).toMatchObject({ sha: 'sha-aguila-1-new', prices: { premium: 160000 } });
+    // Solo Premium, con el resto de su override intacto
+    expect(Object.keys(body.variantSpecs)).toEqual(['premium']);
+    expect(body.variantSpecs.premium).toMatchObject({ powerW: 500, rangeKm: 50, features: ['Premium por S/ 1,600', 'Frenos de disco'] });
+  });
+
+  test('"Volver", Escape o ✕ en "Revisa los textos" dejan el precio escrito sin guardar y el foco en "Guardar" (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    const input = page.locator('[data-price-input="aguila-test:estandar"]');
+    const save = page.locator('[data-price-save="aguila-test:estandar"]');
+    const cell = page.locator('[data-price-cell="aguila-test:estandar"]');
+    const dialog = page.getByRole('dialog');
+    await input.fill('1300');
+    for (const close of [() => dialog.getByRole('button', { name: 'Volver' }).click(), () => page.keyboard.press('Escape'), () => dialog.getByRole('button', { name: 'Cerrar' }).click()]) {
+      await save.click();
+      await expect(dialog.locator('[data-admin-review]')).toBeVisible();
+      await close();
+      await expect(dialog).toHaveCount(0);
+      await expect(save).toBeFocused();
+      await expect(input).toHaveValue('1300');
+      await expect(cell).not.toHaveAttribute('aria-busy', 'true');
+      await expect(save).toHaveText('Guardar');
+    }
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // solo el de los textos
+  });
+
+  /**
+   * Turno de "Revisa los textos": Águila (S/ 1,200) y Tigre (S/ 2,700) dicen su precio en el SEO. "Oculto" de Águila tarda,
+   * así que su precio espera a la cola de la fila y, mientras, Tigre abre su revisión. Termina con la de Tigre abierta y
+   * la de Águila esperando su turno (ya terminado "Oculto").
+   */
+  async function twoRowReviews(page: Page, calls: Captured[]) {
+    await seoWithPrice(page);
+    await seoWithPrice(page, 'tigre-test', 'Tigre Test | S/ 2,700');
+    await page.route('**/api/admin/products/aguila-test', async (route) => {
+      const b = route.request().postDataJSON() as { hidden?: boolean } | null;
+      if (route.request().method() === 'PATCH' && b?.hidden !== undefined) await new Promise((r) => setTimeout(r, 800));
+      return route.fallback();
+    });
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-input="tigre-test:estandar"]').fill('2800');
+    await page.locator('[data-hidden-toggle="aguila-test"]').click();
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    await page.locator('[data-price-save="tigre-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Revisa los textos: Tigre Test');
+    await expect(page.locator('[data-hidden-toggle="aguila-test"]')).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(3);
+    await expect(dialog).toContainText('Revisa los textos: Tigre Test');
+    return dialog;
+  }
+
+  const notBusy = async (page: Page, ...cells: string[]) => {
+    for (const cell of cells) await expect(page.locator(`[data-price-cell="${cell}"]`)).not.toHaveAttribute('aria-busy', 'true');
+  };
+
+  test('dos precios con menciones en filas distintas abren "Revisa los textos" de uno en uno y ninguna celda se queda "guardando" (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    const dialog = await twoRowReviews(page, calls);
+    await dialog.locator('[data-review-apply]').click();
+    // Al terminar la de Tigre se abre la de Águila, ya con la ficha tras "Oculto"
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    await expect(dialog.locator('[data-review-intro]')).toBeFocused();
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog).toHaveCount(0);
+    await notBusy(page, 'aguila-test:estandar', 'tigre-test:estandar');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).toContainText('S/ 1,300');
+    await expect(page.locator('[data-price-cell="tigre-test:estandar"]')).toContainText('S/ 2,800');
+    const patches = calls.filter((c) => c.method === 'PATCH').slice(2); // tras los dos de textos
+    expect(patches.map((c) => c.path)).toEqual(['/products/aguila-test', '/products/tigre-test', '/products/aguila-test']);
+    expect(patches[0]!.body).toEqual({ sha: 'sha-aguila-1-new', hidden: true });
+    expect(patches[1]!.body).toMatchObject({ sha: 'sha-tigre-1-new', prices: { estandar: 280000 }, texts: { seo: { title: 'Tigre Test | S/ 2,800' } } });
+    expect(patches[2]!.body).toMatchObject({ sha: 'sha-aguila-1-new-new', prices: { estandar: 130000 }, texts: { seo: { title: 'Águila Test | S/ 1,300' } } });
+  });
+
+  test('turno: "Volver" en la revisión de Tigre deja su precio escrito y abre la de Águila (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    const dialog = await twoRowReviews(page, calls);
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    await notBusy(page, 'tigre-test:estandar');
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog).toHaveCount(0);
+    await notBusy(page, 'aguila-test:estandar', 'tigre-test:estandar');
+    await expect(page.locator('[data-price-input="tigre-test:estandar"]')).toHaveValue('2800');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).toContainText('S/ 1,300');
+    // Sin PATCH de Tigre: el hidden y el precio de Águila
+    expect(calls.filter((c) => c.method === 'PATCH').slice(2).map((c) => c.path)).toEqual(['/products/aguila-test', '/products/aguila-test']);
+  });
+
+  test('turno: si el guardado de Tigre falla tras cerrar su revisión, la de Águila se abre igual y ninguna celda queda "guardando" (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.route('**/api/admin/products/tigre-test', async (route) => {
+      const b = route.request().postDataJSON() as { prices?: unknown } | null;
+      if (route.request().method() !== 'PATCH' || !b?.prices) return route.fallback();
+      await new Promise((r) => setTimeout(r, 400));
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'upstream', error: 'GitHub no responde' }) });
+    });
+    const dialog = await twoRowReviews(page, calls);
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog.locator('[data-review-apply]')).toHaveText('Guardando…');
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    await expect(page.locator('[data-admin-alert]')).toContainText('No se pudo guardar ahora mismo');
+    await notBusy(page, 'tigre-test:estandar');
+    await expect(page.locator('[data-price-input="tigre-test:estandar"]')).toHaveValue('2800');
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(dialog).toHaveCount(0);
+    await notBusy(page, 'aguila-test:estandar', 'tigre-test:estandar');
+  });
+
+  test('una revisión abierta ocupa la cola de su fila: un precio sin menciones de esa fila espera a la decisión y no hay 409 (ADR-040)', async ({ page }) => {
+    const { calls, counters } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    await page.locator('[data-price-input="aguila-test:premium"]').fill('1600');
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Revisa los textos: Águila Test');
+    // El guardado de Premium llega con la revisión ya abierta (la carrera tras una escritura lenta, sin depender de tiempos):
+    // el fondo está inerte, así que se envía su formulario desde el script
+    await page.locator('[data-price-cell="aguila-test:premium"]').evaluate((f) => (f as HTMLFormElement).requestSubmit());
+    await expect(page.locator('[data-price-save="aguila-test:premium"]')).toHaveText('Guardando…');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // el de los textos: Premium espera
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(3);
+    const patches = calls.filter((c) => c.method === 'PATCH').slice(1);
+    expect(patches[0]!.body).toMatchObject({ sha: 'sha-aguila-1-new', prices: { estandar: 130000 }, texts: { seo: { title: 'Águila Test | S/ 1,300' } } });
+    expect(patches[1]!.body).toEqual({ sha: 'sha-aguila-1-new-new', prices: { premium: 160000 } });
+    await notBusy(page, 'aguila-test:estandar', 'aguila-test:premium');
+    await expect(page.locator('[data-price-cell="aguila-test:premium"]')).toContainText('S/ 1,600');
+    // Sin 409: nunca se recargó el catálogo
+    expect(counters.catalog).toBe(1);
+  });
+
+  test('cerrar "Revisa los textos" con el guardado en marcha no deja la celda "guardando" aunque falle (ADR-040)', async ({ page }) => {
+    await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    await page.route('**/api/admin/products/aguila-test', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await new Promise((r) => setTimeout(r, 400));
+      return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ code: 'upstream', error: 'GitHub no responde' }) });
+    });
+    const input = page.locator('[data-price-input="aguila-test:estandar"]');
+    await input.fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-review-apply]').click();
+    await expect(dialog.locator('[data-review-apply]')).toHaveText('Guardando…');
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-admin-alert]')).toContainText('No se pudo guardar ahora mismo');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('[data-price-save="aguila-test:estandar"]')).toHaveText('Guardar');
+    await expect(input).toHaveValue('1300');
+  });
+
+  test('un 409 en "Revisa los textos" de un precio bloquea los botones; al volver la celda muestra el precio real (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await seoWithPrice(page);
+    // Otro usuario guarda la ficha mientras tanto: los PATCH siguientes responden 409
+    let conflicts = 0;
+    await page.route('**/api/admin/products/aguila-test', (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      conflicts++;
+      return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'conflict', error: 'El fichero ha cambiado' }) });
+    });
+    await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
+    await page.locator('[data-price-save="aguila-test:estandar"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-review-apply]').click();
+    const errs = dialog.locator('[data-admin-review-errors]');
+    await expect(errs).toContainText('Alguien modificó esta ficha');
+    await expect(errs).toBeFocused();
+    await expect(dialog.locator('[data-review-apply]')).toHaveAttribute('aria-disabled', 'true');
+    await expect(dialog.locator('[data-review-only]')).toHaveAttribute('aria-disabled', 'true');
+    await dialog.locator('[data-review-only]').click({ force: true });
+    await dialog.getByRole('button', { name: 'Volver' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-price-input="aguila-test:estandar"]')).toHaveValue('1200');
+    await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).not.toHaveAttribute('aria-busy', 'true');
+    // Un único intento del precio: el bloqueado no sale
+    expect(conflicts).toBe(1);
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // el de los textos
+  });
+
+  test('textos de una moto: el editor cambia descripción, destacados y SEO; viaja solo { sha, texts } (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-texts-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Textos: Águila Test');
+    const field = (k: string) => dialog.locator(`[data-text="${k}"]`);
+    await expect(field('description')).toHaveValue(products[0]!.data.description);
+    await field('description').fill('');
+    await dialog.getByRole('button', { name: 'Guardar textos' }).click();
+    await expect(dialog.locator('[data-admin-specs-errors]')).toContainText('Descripción: es obligatorio');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    await field('description').fill('Bicimoto urbana de 350 W.');
+    await field('highlights').fill('Motor de 350 W\nGarantía 6 meses');
+    await field('seo.title').fill('Águila Test | S/ 1,200');
+    await expect(dialog.locator('[data-text-count="seo.title"]')).toContainText('22/60');
+    const results = await new AxeBuilder({ page }).include('dialog').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await dialog.getByRole('button', { name: 'Guardar textos' }).click();
+    await expect(dialog).toBeHidden();
+    const body = calls.find((c) => c.method === 'PATCH')!.body as { sha: string; texts: ProductTexts };
+    expect(Object.keys(body).sort()).toEqual(['sha', 'texts']);
+    expect(body.texts.description).toBe('Bicimoto urbana de 350 W.');
+    expect(body.texts.highlights).toEqual(['Motor de 350 W', 'Garantía 6 meses']);
+    expect(body.texts.seo.title).toBe('Águila Test | S/ 1,200');
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+  });
+
+  test('textos: los bloques de tecnología se reordenan y quitan con teclado y el foco sigue al bloque (ADR-040)', async ({ page }) => {
+    await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-texts-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    const field = (k: string) => dialog.locator(`[data-text="${k}"]`);
+    const action = (k: string) => dialog.locator(`[data-block-action="${k}"]`);
+    const add = dialog.locator('[data-block-add="technology"]');
+    // Añadir lleva el foco al título del bloque nuevo
+    await add.click();
+    await expect(field('technology.0.title')).toBeFocused();
+    await page.keyboard.type('Motor');
+    await field('technology.0.text').fill('Motor de 350 W.');
+    await add.click();
+    await expect(field('technology.1.title')).toBeFocused();
+    await page.keyboard.type('Batería');
+    await field('technology.1.text').fill('Litio extraíble.');
+    // Bajar el primero: queda último, su "Bajar" se deshabilita y el foco pasa a su "Subir"
+    await action('technology.0.down').focus();
+    await page.keyboard.press('Enter');
+    await expect(field('technology.0.title')).toHaveValue('Batería');
+    await expect(field('technology.1.title')).toHaveValue('Motor');
+    await expect(action('technology.1.up')).toBeFocused();
+    // Subirlo otra vez: vuelve a ser el primero y el foco pasa a su "Bajar"
+    await page.keyboard.press('Enter');
+    await expect(field('technology.0.title')).toHaveValue('Motor');
+    await expect(action('technology.0.down')).toBeFocused();
+    // Quitar el primero: el foco va al título del bloque que ocupa ahora su sitio
+    await action('technology.0.remove').focus();
+    await page.keyboard.press('Enter');
+    await expect(field('technology.0.title')).toHaveValue('Batería');
+    await expect(field('technology.0.title')).toBeFocused();
+    // Quitar el último: el foco va a "Añadir bloque", no se pierde en la página
+    await action('technology.0.remove').focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.locator('[data-text-block]')).toHaveCount(0);
+    await expect(add).toBeFocused();
+  });
+
+  test('textos de una promoción: el administrador los edita desde la pestaña Promociones (ADR-040)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'admin' });
+    await openAdmin(page);
+    await page.getByRole('tab', { name: /Promociones/ }).click();
+    await page.locator('[data-admin-texts-open="promo-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Textos: Promo Test');
+    await dialog.locator('[data-text="subtitle"]').fill('Oferta de temporada');
+    await dialog.getByRole('button', { name: 'Guardar textos' }).click();
+    await expect(dialog).toBeHidden();
+    const patch = calls.find((c) => c.method === 'PATCH')!;
+    expect(patch.path).toBe('/products/promo-test');
+    const body = patch.body as { sha: string; texts: ProductTexts };
+    expect(Object.keys(body).sort()).toEqual(['sha', 'texts']);
+    expect(body.sha).toBe('sha-promo-1');
+    expect(body.texts.subtitle).toBe('Oferta de temporada');
   });
 
   test('especificaciones de un repuesto: lista nombre/valor que se añade, ordena y quita (ADR-032)', async ({ page }) => {
@@ -1604,5 +2103,152 @@ test.describe('Panel de administración', () => {
     await page.locator('[data-admin-preview-toggle]').click();
     await expect(page.locator('[data-admin-preview]')).toBeVisible();
     await audit('vista previa del artículo');
+  });
+
+  /* ---------- Redes y WhatsApp (ADR-041) ---------- */
+
+  const openContact = async (page: Page) => {
+    await openAdmin(page);
+    await page.getByRole('tab', { name: 'Redes y WhatsApp' }).click();
+    const panel = page.locator('[data-admin-contact]');
+    await expect(panel).toBeVisible();
+    return panel;
+  };
+
+  test('editor: Redes y WhatsApp cambia una red y un mensaje; el número no se puede tocar (ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    const panel = await openContact(page);
+    // Sin buscador ni contador: no es una colección
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Redes y WhatsApp' }).locator('.adm-tab__count')).toHaveCount(0);
+    await expect(panel.locator('[data-contact="social.tiktok"]')).toHaveValue(contactJson.social.tiktok);
+    // El número se ve (legible) pero no hay ningún control para cambiarlo
+    const number = panel.locator('[data-contact="whatsappNumber"]');
+    await expect(number).toHaveAttribute('readonly', '');
+    await expect(number).toHaveValue(phoneDisplay(contactJson.whatsappNumber));
+    await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveCount(0);
+    await expect(panel).toContainText('Solo el administrador puede cambiarlo');
+    await panel.locator('[data-contact="social.tiktok"]').fill('https://www.tiktok.com/@raiden.oficial');
+    await panel.locator('[data-contact="messages.orderGreeting"]').fill('Hola, quiero hacer este pedido:');
+    await expect(panel.locator('[data-contact-preview="orderGreeting"]')).toContainText('Hola, quiero hacer este pedido:');
+    // La consulta se ve con un modelo de ejemplo en lugar de {modelo}
+    await expect(panel.locator('[data-contact-preview="inquiry"]')).toContainText('Titan Rhino (Estándar)');
+    await expect(panel.locator('[data-contact-preview="inquiry"]')).not.toContainText('{modelo}');
+    // Cada mensaje explica dónde se usa, enlazado al campo
+    const general = panel.locator('[data-contact="messages.general"]');
+    const whereId = (await general.getAttribute('aria-describedby'))!.split(' ')[0]!;
+    await expect(page.locator(`[id="${whereId}"]`)).toContainText('Botón flotante de WhatsApp');
+    const results = await new AxeBuilder({ page }).include('[data-admin-contact]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+    await expect(page.locator('[data-admin-status]')).toContainText('Publicando');
+    const patch = calls.find((c) => c.method === 'PATCH' && c.path === '/settings')!;
+    // Solo lo que cambió, y nunca el número
+    expect(patch.body).toEqual({ sha: 'sha-settings-1', social: { tiktok: 'https://www.tiktok.com/@raiden.oficial' }, messages: { orderGreeting: 'Hola, quiero hacer este pedido:' } });
+    // El formulario parte ya de lo guardado y del sha nuevo: el siguiente cambio viaja con él
+    await panel.locator('[data-contact="social.youtube"]').fill('https://www.youtube.com/@raiden.peru');
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(2);
+    expect(calls.filter((c) => c.method === 'PATCH')[1]!.body).toEqual({ sha: 'sha-settings-1-new', social: { youtube: 'https://www.youtube.com/@raiden.peru' } });
+  });
+
+  test('un emoji en un mensaje se avisa en llano junto al campo y no se guarda (ADR-039, ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    const panel = await openContact(page);
+    const general = panel.locator('[data-contact="messages.general"]');
+    await general.fill('Hola 👋 quiero asesoría');
+    const text = 'quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»';
+    await expect(panel).toContainText(text);
+    // El error va pegado al campo y enlazado con aria-describedby
+    await expect(general).toHaveAttribute('aria-invalid', 'true');
+    const ids = (await general.getAttribute('aria-describedby'))!.split(' ');
+    const errorEl = page.locator(ids.map((id) => `[id="${id}"]`).join(', ')).filter({ hasText: text });
+    await expect(errorEl).toHaveCount(1);
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    const box = page.locator('[data-admin-contact-errors]');
+    await expect(box).toBeFocused();
+    await expect(box).toContainText(text);
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    // Una red de otro dominio también se explica junto a su campo
+    const facebook = panel.locator('[data-contact="social.facebook"]');
+    await facebook.fill('https://example.com/raiden');
+    await expect(facebook).toHaveAttribute('aria-invalid', 'true');
+    await expect(panel).toContainText('pon el enlace completo del perfil (https://www.facebook.com/…)');
+  });
+
+  test('admin: cambiar el número exige escribirlo dos veces (ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'admin' });
+    const panel = await openContact(page);
+    const number = panel.locator('[data-contact="whatsappNumber"]');
+    await expect(number).not.toHaveAttribute('readonly', '');
+    // La repetición solo se pide cuando el número cambia
+    await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveCount(0);
+    await number.fill('51911111111');
+    await panel.locator('[data-contact="whatsappNumberRepeat"]').fill('51911111112');
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect(panel).toContainText('Los dos números no coinciden');
+    await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    const mismatch = await new AxeBuilder({ page }).include('[data-admin-contact]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(mismatch.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    // Solo cifras a la vista, en los dos campos: una letra tecleada no se queda en el campo
+    const repeat = panel.locator('[data-contact="whatsappNumberRepeat"]');
+    await repeat.fill('519');
+    await repeat.pressSequentially('a');
+    await expect(repeat).toHaveValue('519');
+    await repeat.pressSequentially('-1');
+    await expect(repeat).toHaveValue('5191');
+    await number.pressSequentially('x');
+    await expect(number).toHaveValue('51911111111');
+    await panel.locator('[data-contact="whatsappNumberRepeat"]').fill('51911111111');
+    await expect(panel.locator('[data-contact-test]')).toHaveAttribute('href', /^https:\/\/api\.whatsapp\.com\/send\?phone=51911111111&text=/);
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+    expect(calls.find((c) => c.method === 'PATCH' && c.path === '/settings')!.body).toEqual({ sha: 'sha-settings-1', whatsappNumber: '51911111111' });
+    // Guardado: el número nuevo es el de partida y ya no se pide repetirlo
+    await expect(number).toHaveValue('51911111111');
+    await expect(panel.locator('[data-contact="whatsappNumberRepeat"]')).toHaveCount(0);
+    const results = await new AxeBuilder({ page }).include('[data-admin-contact]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  });
+
+  test('Redes y WhatsApp: sin cambios no envía nada y lo guardado vuelve normalizado (ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    const panel = await openContact(page);
+    const save = panel.getByRole('button', { name: 'Guardar redes y WhatsApp' });
+    await save.click();
+    await expect(page.locator('[data-admin-status]')).toContainText('Sin cambios');
+    // Espacios alrededor no cuentan como cambio
+    await panel.locator('[data-contact="messages.support"]').fill(`  ${contactJson.messages.support}  `);
+    await save.click();
+    await expect(page.locator('[data-admin-status]')).toContainText('Sin cambios');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    const tiktok = panel.locator('[data-contact="social.tiktok"]');
+    await tiktok.fill(' https://WWW.TIKTOK.COM/@raiden.oficial ');
+    await save.click();
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ sha: 'sha-settings-1', social: { tiktok: 'https://www.tiktok.com/@raiden.oficial' } });
+    await expect(tiktok).toHaveValue('https://www.tiktok.com/@raiden.oficial');
+  });
+
+  test('Redes y WhatsApp: si otro guardó antes (409) se carga lo actual y se pide repetir el cambio (ADR-041)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor', writeStatus: 409 });
+    const panel = await openContact(page);
+    await panel.locator('[data-contact="social.instagram"]').fill('https://www.instagram.com/raiden.oficial/');
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    const box = page.locator('[data-admin-contact-errors]');
+    // Un solo aviso (el de la caja), sin pedir que se recargue: la recarga ya está hecha
+    await expect(box).toContainText('Ya tienes aquí la versión actual: repite tus cambios');
+    await expect(box).not.toContainText('recarga');
+    await expect(page.locator('[data-admin-alert]')).toHaveText('');
+    // Lo que guardó el otro ya está en el formulario, y lo propio se ha descartado
+    await expect(panel.locator('[data-contact="social.youtube"]')).toHaveValue('https://www.youtube.com/@otro');
+    await expect(panel.locator('[data-contact="social.instagram"]')).toHaveValue(contactJson.social.instagram);
+    await panel.locator('[data-contact="social.instagram"]').fill('https://www.instagram.com/raiden.oficial/');
+    await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
+    await expect(page.locator('[data-deploy-banner]')).toBeVisible();
+    await expect(box).toHaveCount(0);
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)!.body).toEqual({ sha: 'sha-settings-2', social: { instagram: 'https://www.instagram.com/raiden.oficial/' } });
   });
 });

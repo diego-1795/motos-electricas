@@ -19,7 +19,6 @@ const BASE = site.url;
 describe('config/site en tests', () => {
   it('lee PUBLIC_* desde vitest.config', () => {
     expect(BASE).toBe('https://raiden.test');
-    expect(site.whatsappNumber).toBe('51987654321');
   });
 });
 
@@ -153,7 +152,9 @@ describe('jsonld: otros esquemas', () => {
   it('organization/website usan site', () => {
     const o = organizationSchema();
     expect(o.url).toBe(BASE);
-    expect(o.contactPoint[0]!.telephone).toBe('+51987654321');
+    expect(o.contactPoint[0]!.telephone).toBe(`+${site.whatsappNumber}`);
+    expect(o.sameAs).toEqual(Object.values(site.social).filter(Boolean));
+    expect(o.sameAs).not.toContain('');
     expect(websiteSchema().url).toBe(BASE);
   });
   it('partSchema: Product con Offer en PEN, precio con 2 decimales, sku = id, imagen opcional', () => {

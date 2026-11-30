@@ -49,7 +49,7 @@ src/
 │   ├── home/                # Hero, CategoryGrid, FeaturedProducts, FinderCta
 │   └── seo/                 # Head, JsonLd
 ├── config/
-│   └── site.ts              # marca, PUBLIC_WHATSAPP_NUMBER, URLs, PEN, es-PE
+│   └── site.ts              # marca, contacto (de settings/contact.json), URLs, PEN, es-PE
 ├── content/
 │   ├── config.ts            # definición de colecciones
 │   ├── products/*.json
@@ -178,12 +178,11 @@ export const productRepository: ProductRepository = new JsonProductRepository();
 | Variable | Obligatoria | Ejemplo | Uso |
 |---|---|---|---|
 | `PUBLIC_SITE_URL` | Sí en producción | `https://raiden.com.pe` | `site` en `astro.config.mjs`, canónicas, sitemap |
-| `PUBLIC_WHATSAPP_NUMBER` | Sí | `51989853431` (sin `+`) | Enlace de WhatsApp |
 | `PUBLIC_ANALYTICS` | No | vacío (noop) \| `console` \| `datalayer` | Selección del adaptador (Cloudflare Web Analytics va aparte, con `PUBLIC_CF_BEACON_TOKEN`) |
 | `PUBLIC_CF_ANALYTICS_TOKEN` | No | token del beacon | Solo si adapter = `cloudflare` |
 | `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_ANON_KEY` | No (futuro) | — | `SupabaseProductRepository` |
 
-Se validan al arrancar en `src/config/site.ts`; un número de WhatsApp ausente hace fallar el build en producción y muestra aviso en desarrollo.
+Se validan al arrancar en `src/config/site.ts`. El número de WhatsApp no es una variable: vive en `src/content/settings/contact.json` (editable desde el panel en **Redes y WhatsApp**, ADR-041) y un número mal formado hace fallar el build.
 
 **Variables del panel de administración** (solo las leen las Pages Functions de `functions/api/admin`, nunca el build ni el cliente; ADR-018, alta en [19-deployment](./19-deployment.md) §12): `ADMIN_USERS`, `EDITOR_USERS` (ADR-025), `SESSION_SECRET` (secreto), `ADMIN_INITIAL_PASSWORDS` (hashes), el binding KV `ADMIN_KV` (ADR-024), `GITHUB_TOKEN` (secreto), `GITHUB_REPO`, `GITHUB_BRANCH`, y opcionales `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` (Access como segunda barrera), `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_PAGES_PROJECT`. En local van en `.dev.vars` (plantilla `.dev.vars.example`; `npm run admin:dev` añade el KV) junto con `ADMIN_LOCAL_USER`, que solo tiene efecto en `localhost` y va comentado por defecto.
 

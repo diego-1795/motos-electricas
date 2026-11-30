@@ -59,7 +59,7 @@ Roles del equipo con responsabilidades, límites y criterios de aceptación. El 
 
 - **Checklist de decisión**: ¿Mejora UX? ¿Conversión? ¿SEO? ¿Performance? ¿Seguridad? ¿Mantenible? ¿Necesario? ¿Sin dependencia? ¿Agnóstico del proveedor?
 - **Revisión cruzada obligatoria**: animación pesada → Performance; SEO con muchas páginas → SEO + Content; nueva dependencia en Backend → Tech Lead; funcionalidad específica de Cloudflare → DevOps + Tech Lead; nueva librería frontend → Frontend + Performance.
-- **Secretos**: solo variables `PUBLIC_*` en el frontend. Ningún número de teléfono hardcodeado: `PUBLIC_WHATSAPP_NUMBER` vía `src/config/site.ts`.
+- **Secretos**: solo variables `PUBLIC_*` en el frontend. Ningún número de teléfono hardcodeado: el de WhatsApp vive solo en `src/content/settings/contact.json` (editable desde el panel, ADR-041) y se lee vía `src/config/site.ts`.
 - **Presupuesto de rendimiento** en página de producto: LCP < 2,0 s, INP < 200 ms, CLS < 0,1, JS < 60 KB gz.
 
 ## Stack (hechos del repositorio)

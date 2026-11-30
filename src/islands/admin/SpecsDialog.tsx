@@ -23,14 +23,17 @@ import {
   type SpecsForm,
   type SpecsOverride,
 } from '../../domain/specsEdit';
+import { findMentions, productWithSpecs, reviewedSpecsBody, specsReviewDoc, valueChanges, type Mention, type SpecsBody } from '../../domain/textAlign';
 import { AdminApiError } from '../../services/admin/AdminApiClient';
 import { STALE_EDITOR_MESSAGE, useAdmin } from './context';
 import Modal from './Modal';
+import TextReview from './TextReview';
 
 /**
- * Especificaciones de una moto o de un repuesto (ADR-032). Admin y gestor. Solo envía especificaciones
- * (PATCH { sha, specs, variantSpecs }): el servidor valida la ficha resultante con el mismo esquema y reglas
- * que una ficha completa.
+ * Especificaciones de una moto o de un repuesto (ADR-032). Admin y gestor. Envía PATCH { sha, specs, variantSpecs }:
+ * el servidor valida la ficha resultante con el mismo esquema y reglas que una ficha completa. En una moto, si algún
+ * texto todavía dice un valor que cambia, antes se abre "Revisa los textos" y los marcados viajan en el mismo PATCH
+ * (`texts` y las características de vuelta en specs y variantSpecs; ADR-040).
  */
 interface Props {
   kind: 'products' | 'repuestos';
@@ -47,7 +50,8 @@ export default function SpecsDialog({ kind, slug, onClose }: Props) {
 
 /* ---------- Guardado común ---------- */
 
-function useSave(kind: 'products' | 'repuestos', slug: string, onClose: () => void) {
+/** Guardado de un PATCH parcial (lo reutiliza el diálogo Textos, ADR-040); `noChange` es el aviso si el servidor no tuvo nada que cambiar */
+export function useSave(kind: 'products' | 'repuestos', slug: string, onClose: () => void, noChange = 'Sin cambios: las especificaciones ya eran esas') {
   const { api, applyWrite, handleError, latestSha, notify } = useAdmin();
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -65,7 +69,7 @@ function useSave(kind: 'products' | 'repuestos', slug: string, onClose: () => vo
     setErrors([]);
     try {
       const result = kind === 'products' ? await api.patch('products', slug, { sha, ...body }) : await api.patch('repuestos', slug, { sha, ...body });
-      if (!result.commit) notify('Sin cambios: las especificaciones ya eran esas');
+      if (!result.commit) notify(noChange);
       applyWrite(kind, result);
       onClose();
     } catch (err) {
@@ -102,7 +106,7 @@ function useSave(kind: 'products' | 'repuestos', slug: string, onClose: () => vo
     </div>
   );
 
-  return { save, setErrors, errorBox, actions };
+  return { save, setErrors, errorBox, actions, saving, stale };
 }
 
 /* ---------- Campos ---------- */
@@ -180,7 +184,16 @@ function BatteryFields({ value, onChange, prefix }: { value: BatteryForm; onChan
 function ProductSpecs({ product, onClose }: { product: Product; onClose: () => void }) {
   const [form, setForm] = useState<SpecsForm>(() => specsToForm(product.specs));
   const [overrides, setOverrides] = useState<Record<string, OverrideForm>>(() => Object.fromEntries(product.variants.map((v) => [v.id, overrideToForm(v.specsOverride, product.specs.battery)])));
-  const { save, setErrors, errorBox, actions } = useSave('products', product.slug, onClose);
+  const { save, setErrors, errorBox, actions, saving, stale } = useSave('products', product.slug, onClose);
+  const [review, setReview] = useState<{ body: SpecsBody; changes: string[]; mentions: Mention[]; selected: Set<string> } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const backToForm = useRef(false);
+  // "Volver": el formulario se vuelve a montar con lo escrito y el foco va a "Guardar especificaciones"
+  useEffect(() => {
+    if (review || !backToForm.current) return;
+    backToForm.current = false;
+    formRef.current?.querySelector<HTMLButtonElement>('[data-admin-specs-save]')?.focus();
+  }, [review]);
   const set = <K extends keyof SpecsForm>(k: K, v: SpecsForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const setO = (id: string, patch: Partial<OverrideForm>) => setOverrides((o) => ({ ...o, [id]: { ...o[id]!, ...patch } }));
   const multi = product.variants.length > 1;
@@ -198,7 +211,34 @@ function ProductSpecs({ product, onClose }: { product: Product; onClose: () => v
       else errs.push(...r.errors);
     }
     if (errs.length || !base.ok) return setErrors(errs);
-    void save({ specs: base.value, variantSpecs });
+    const body: SpecsBody = { specs: base.value, variantSpecs };
+    const changes = valueChanges(product, productWithSpecs(product, body.specs, body.variantSpecs));
+    const names = Object.fromEntries(product.variants.map((v) => [v.id, v.name]));
+    const mentions = findMentions(specsReviewDoc(product, body), changes, names);
+    if (mentions.length) {
+      // Los errores de validación de un intento anterior ya no aplican
+      setErrors([]);
+      return setReview({ body, changes: changes.map((c) => c.label), mentions, selected: new Set(mentions.map((m) => m.id)) });
+    }
+    void save({ ...body });
+  };
+
+  const saveReviewed = (apply: boolean) => {
+    if (!review) return;
+    void save(apply ? { ...reviewedSpecsBody(product, review.body, review.mentions, review.selected) } : { ...review.body });
+  };
+  const toggle = (id: string) =>
+    setReview((r) => {
+      if (!r) return r;
+      const selected = new Set(r.selected);
+      if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      return { ...r, selected };
+    });
+  const back = () => {
+    // Sin limpiar errores: el motivo de un 422 sigue a la vista en el formulario
+    backToForm.current = true;
+    setReview(null);
   };
 
   const section = (title: string, children: JSX.Element | JSX.Element[], key?: string) => (
@@ -210,111 +250,128 @@ function ProductSpecs({ product, onClose }: { product: Product; onClose: () => v
 
   return (
     <Modal title={`Especificaciones: ${product.name}`} onClose={onClose} wide>
-      <form class="adm-form" onSubmit={submit} noValidate data-admin-specs="products">
-        <p class="hint">
-          Lo que aparece en la pestaña <strong>Especificaciones</strong> y en el comparador. Los campos con * son obligatorios.
-          {multi && ' Más abajo, cada versión puede cambiar algunos datos (si los dejas vacíos, usa los de la ficha).'}
-        </p>
-        {section(
-          'Rendimiento',
-          <div class="adm-form__grid">
-            <Field label={SPEC_LABEL.rangeKm} value={form.rangeKm} onInput={(v) => set('rangeKm', v)} required testId="rangeKm" />
-            <Field label={SPEC_LABEL.rangeMinKm} value={form.rangeMinKm} onInput={(v) => set('rangeMinKm', v)} hint="Si el fabricante da un rango (p. ej. 50–60 km)" testId="rangeMinKm" />
-            <Field label={SPEC_LABEL.topSpeedKmh} value={form.topSpeedKmh} onInput={(v) => set('topSpeedKmh', v)} required testId="topSpeedKmh" />
-            <Field label={SPEC_LABEL.powerW} value={form.powerW} onInput={(v) => set('powerW', v)} required inputMode="numeric" testId="powerW" />
-            <Field label={SPEC_LABEL.peakPowerW} value={form.peakPowerW} onInput={(v) => set('peakPowerW', v)} inputMode="numeric" />
-          </div>,
-        )}
-        {section('Batería', <BatteryFields value={form.battery} onChange={(b) => set('battery', b)} prefix="" />)}
-        {section(
-          'Medidas y capacidad',
-          <div class="adm-form__grid">
-            <Field label={SPEC_LABEL.weightKg} value={form.weightKg} onInput={(v) => set('weightKg', v)} hint="Con batería" />
-            <Field label={SPEC_LABEL.maxLoadKg} value={form.maxLoadKg} onInput={(v) => set('maxLoadKg', v)} required />
-            <label class="field" for={seatsId}>
-              <span class="label">Plazas *</span>
-              <select id={seatsId} class="select" value={form.seats} onChange={(e) => set('seats', (e.target as HTMLSelectElement).value as SpecsForm['seats'])}>
-                <option value="1">1</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-              </select>
-            </label>
-            <Field label="Largo (mm)" value={form.lengthMm} onInput={(v) => set('lengthMm', v)} inputMode="numeric" />
-            <Field label="Ancho (mm)" value={form.widthMm} onInput={(v) => set('widthMm', v)} inputMode="numeric" />
-            <Field label="Alto (mm)" value={form.heightMm} onInput={(v) => set('heightMm', v)} inputMode="numeric" />
-            <Field label={SPEC_LABEL.tires} value={form.tires} onInput={(v) => set('tires', v)} inputMode="text" hint='Medida, p. ej. 14 x 2.5"' />
-            <Field label={SPEC_LABEL.wheelInches} value={form.wheelInches} onInput={(v) => set('wheelInches', v)} />
-          </div>,
-        )}
-        {section(
-          'Equipamiento',
-          <div class="adm-form__grid">
-            <Field label={SPEC_LABEL.motorType} value={form.motorType} onInput={(v) => set('motorType', v)} required inputMode="text" />
-            <Field label={SPEC_LABEL.controller} value={form.controller} onInput={(v) => set('controller', v)} inputMode="text" />
-            <Field label={SPEC_LABEL.brakes} value={form.brakes} onInput={(v) => set('brakes', v)} required inputMode="text" />
-            <Field label={SPEC_LABEL.suspension} value={form.suspension} onInput={(v) => set('suspension', v)} required inputMode="text" />
-            <Field label={SPEC_LABEL.lighting} value={form.lighting} onInput={(v) => set('lighting', v)} required inputMode="text" />
-            <Field label={SPEC_LABEL.display} value={form.display} onInput={(v) => set('display', v)} required inputMode="text" />
-            <Field label={SPEC_LABEL.ipRating} value={form.ipRating} onInput={(v) => set('ipRating', v)} inputMode="text" hint="p. ej. IP54" />
-            <Lines label={SPEC_LABEL.drivingModes} value={form.drivingModes} onInput={(v) => set('drivingModes', v)} hint="Uno por línea (p. ej. Eco, Normal, Sport)" />
-          </div>,
-        )}
-        {section(
-          'Licencia y garantía',
-          <div class="adm-form__grid">
-            <label class="field" for={licId}>
-              <span class="label">Licencia *</span>
-              <select id={licId} class="select" value={form.license} onChange={(e) => set('license', (e.target as HTMLSelectElement).value as SpecsForm['license'])}>
-                {LICENSES.map((l) => (
-                  <option key={l} value={l}>
-                    {LICENSE_LABEL[l]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Field label={SPEC_LABEL.warrantyMonths} value={form.warrantyMonths} onInput={(v) => set('warrantyMonths', v)} required inputMode="numeric" />
-            <Field label={SPEC_LABEL.batteryWarrantyMonths} value={form.batteryWarrantyMonths} onInput={(v) => set('batteryWarrantyMonths', v)} required inputMode="numeric" />
-          </div>,
-        )}
-        {section(
-          'Características',
-          <Lines label="Lista de características" value={form.features} onInput={(v) => set('features', v)} hint="Una por línea, tal como quieras que se lean en la ficha." testId="features" />,
-        )}
+      {review ? (
+        <>
+          {errorBox}
+          <TextReview
+            changes={review.changes}
+            mentions={review.mentions}
+            selected={review.selected}
+            onToggle={toggle}
+            onSaveSelected={() => saveReviewed(true)}
+            onSaveOnly={() => saveReviewed(false)}
+            onBack={back}
+            saving={saving}
+            stale={stale}
+          />
+        </>
+      ) : (
+        <form class="adm-form" onSubmit={submit} noValidate data-admin-specs="products" ref={formRef}>
+          <p class="hint">
+            Lo que aparece en la pestaña <strong>Especificaciones</strong> y en el comparador. Los campos con * son obligatorios.
+            {multi && ' Más abajo, cada versión puede cambiar algunos datos (si los dejas vacíos, usa los de la ficha).'}
+          </p>
+          {section(
+            'Rendimiento',
+            <div class="adm-form__grid">
+              <Field label={SPEC_LABEL.rangeKm} value={form.rangeKm} onInput={(v) => set('rangeKm', v)} required testId="rangeKm" />
+              <Field label={SPEC_LABEL.rangeMinKm} value={form.rangeMinKm} onInput={(v) => set('rangeMinKm', v)} hint="Si el fabricante da un rango (p. ej. 50–60 km)" testId="rangeMinKm" />
+              <Field label={SPEC_LABEL.topSpeedKmh} value={form.topSpeedKmh} onInput={(v) => set('topSpeedKmh', v)} required testId="topSpeedKmh" />
+              <Field label={SPEC_LABEL.powerW} value={form.powerW} onInput={(v) => set('powerW', v)} required inputMode="numeric" testId="powerW" />
+              <Field label={SPEC_LABEL.peakPowerW} value={form.peakPowerW} onInput={(v) => set('peakPowerW', v)} inputMode="numeric" />
+            </div>,
+          )}
+          {section('Batería', <BatteryFields value={form.battery} onChange={(b) => set('battery', b)} prefix="" />)}
+          {section(
+            'Medidas y capacidad',
+            <div class="adm-form__grid">
+              <Field label={SPEC_LABEL.weightKg} value={form.weightKg} onInput={(v) => set('weightKg', v)} hint="Con batería" />
+              <Field label={SPEC_LABEL.maxLoadKg} value={form.maxLoadKg} onInput={(v) => set('maxLoadKg', v)} required />
+              <label class="field" for={seatsId}>
+                <span class="label">Plazas *</span>
+                <select id={seatsId} class="select" value={form.seats} onChange={(e) => set('seats', (e.target as HTMLSelectElement).value as SpecsForm['seats'])}>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                </select>
+              </label>
+              <Field label="Largo (mm)" value={form.lengthMm} onInput={(v) => set('lengthMm', v)} inputMode="numeric" />
+              <Field label="Ancho (mm)" value={form.widthMm} onInput={(v) => set('widthMm', v)} inputMode="numeric" />
+              <Field label="Alto (mm)" value={form.heightMm} onInput={(v) => set('heightMm', v)} inputMode="numeric" />
+              <Field label={SPEC_LABEL.tires} value={form.tires} onInput={(v) => set('tires', v)} inputMode="text" hint='Medida, p. ej. 14 x 2.5"' />
+              <Field label={SPEC_LABEL.wheelInches} value={form.wheelInches} onInput={(v) => set('wheelInches', v)} />
+            </div>,
+          )}
+          {section(
+            'Equipamiento',
+            <div class="adm-form__grid">
+              <Field label={SPEC_LABEL.motorType} value={form.motorType} onInput={(v) => set('motorType', v)} required inputMode="text" />
+              <Field label={SPEC_LABEL.controller} value={form.controller} onInput={(v) => set('controller', v)} inputMode="text" />
+              <Field label={SPEC_LABEL.brakes} value={form.brakes} onInput={(v) => set('brakes', v)} required inputMode="text" />
+              <Field label={SPEC_LABEL.suspension} value={form.suspension} onInput={(v) => set('suspension', v)} required inputMode="text" />
+              <Field label={SPEC_LABEL.lighting} value={form.lighting} onInput={(v) => set('lighting', v)} required inputMode="text" />
+              <Field label={SPEC_LABEL.display} value={form.display} onInput={(v) => set('display', v)} required inputMode="text" />
+              <Field label={SPEC_LABEL.ipRating} value={form.ipRating} onInput={(v) => set('ipRating', v)} inputMode="text" hint="p. ej. IP54" />
+              <Lines label={SPEC_LABEL.drivingModes} value={form.drivingModes} onInput={(v) => set('drivingModes', v)} hint="Uno por línea (p. ej. Eco, Normal, Sport)" />
+            </div>,
+          )}
+          {section(
+            'Licencia y garantía',
+            <div class="adm-form__grid">
+              <label class="field" for={licId}>
+                <span class="label">Licencia *</span>
+                <select id={licId} class="select" value={form.license} onChange={(e) => set('license', (e.target as HTMLSelectElement).value as SpecsForm['license'])}>
+                  {LICENSES.map((l) => (
+                    <option key={l} value={l}>
+                      {LICENSE_LABEL[l]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Field label={SPEC_LABEL.warrantyMonths} value={form.warrantyMonths} onInput={(v) => set('warrantyMonths', v)} required inputMode="numeric" />
+              <Field label={SPEC_LABEL.batteryWarrantyMonths} value={form.batteryWarrantyMonths} onInput={(v) => set('batteryWarrantyMonths', v)} required inputMode="numeric" />
+            </div>,
+          )}
+          {section(
+            'Características',
+            <Lines label="Lista de características" value={form.features} onInput={(v) => set('features', v)} hint="Una por línea, tal como quieras que se lean en la ficha." testId="features" />,
+          )}
 
-        {multi &&
-          product.variants.map((v) => {
-            const o = overrides[v.id]!;
-            return section(
-              `Versión ${v.name}: lo que cambia`,
-              <>
-                <p class="hint">Deja vacío lo que sea igual que en la ficha.</p>
-                <div class="adm-form__grid">
-                  <Field label={SPEC_LABEL.rangeKm} value={o.rangeKm} onInput={(x) => setO(v.id, { rangeKm: x })} testId={`${v.id}.rangeKm`} />
-                  <Field label={SPEC_LABEL.rangeMinKm} value={o.rangeMinKm} onInput={(x) => setO(v.id, { rangeMinKm: x })} />
-                  <Field label={SPEC_LABEL.topSpeedKmh} value={o.topSpeedKmh} onInput={(x) => setO(v.id, { topSpeedKmh: x })} />
-                  <Field label={SPEC_LABEL.powerW} value={o.powerW} onInput={(x) => setO(v.id, { powerW: x })} inputMode="numeric" />
-                  <Field label={SPEC_LABEL.weightKg} value={o.weightKg} onInput={(x) => setO(v.id, { weightKg: x })} />
-                  <Field label={SPEC_LABEL.controller} value={o.controller} onInput={(x) => setO(v.id, { controller: x })} inputMode="text" />
-                </div>
-                <label class="adm-check">
-                  <input type="checkbox" checked={o.batteryOn} onChange={(e) => setO(v.id, { batteryOn: (e.target as HTMLInputElement).checked })} data-spec={`${v.id}.batteryOn`} /> Esta versión lleva otra batería
-                </label>
-                {o.batteryOn && <BatteryFields value={o.battery} onChange={(b) => setO(v.id, { battery: b })} prefix={`${v.id}.`} />}
-                <Lines
-                  label="Características de esta versión"
-                  value={o.features}
-                  onInput={(x) => setO(v.id, { features: x })}
-                  hint="Lista completa para esta versión, una por línea. Vacío = las mismas que la ficha."
-                  testId={`${v.id}.features`}
-                />
-              </>,
-              v.id,
-            );
-          })}
+          {multi &&
+            product.variants.map((v) => {
+              const o = overrides[v.id]!;
+              return section(
+                `Versión ${v.name}: lo que cambia`,
+                <>
+                  <p class="hint">Deja vacío lo que sea igual que en la ficha.</p>
+                  <div class="adm-form__grid">
+                    <Field label={SPEC_LABEL.rangeKm} value={o.rangeKm} onInput={(x) => setO(v.id, { rangeKm: x })} testId={`${v.id}.rangeKm`} />
+                    <Field label={SPEC_LABEL.rangeMinKm} value={o.rangeMinKm} onInput={(x) => setO(v.id, { rangeMinKm: x })} />
+                    <Field label={SPEC_LABEL.topSpeedKmh} value={o.topSpeedKmh} onInput={(x) => setO(v.id, { topSpeedKmh: x })} />
+                    <Field label={SPEC_LABEL.powerW} value={o.powerW} onInput={(x) => setO(v.id, { powerW: x })} inputMode="numeric" testId={`${v.id}.powerW`} />
+                    <Field label={SPEC_LABEL.weightKg} value={o.weightKg} onInput={(x) => setO(v.id, { weightKg: x })} />
+                    <Field label={SPEC_LABEL.controller} value={o.controller} onInput={(x) => setO(v.id, { controller: x })} inputMode="text" />
+                  </div>
+                  <label class="adm-check">
+                    <input type="checkbox" checked={o.batteryOn} onChange={(e) => setO(v.id, { batteryOn: (e.target as HTMLInputElement).checked })} data-spec={`${v.id}.batteryOn`} /> Esta versión lleva otra batería
+                  </label>
+                  {o.batteryOn && <BatteryFields value={o.battery} onChange={(b) => setO(v.id, { battery: b })} prefix={`${v.id}.`} />}
+                  <Lines
+                    label="Características de esta versión"
+                    value={o.features}
+                    onInput={(x) => setO(v.id, { features: x })}
+                    hint="Lista completa para esta versión, una por línea. Vacío = las mismas que la ficha."
+                    testId={`${v.id}.features`}
+                  />
+                </>,
+                v.id,
+              );
+            })}
 
-        {errorBox}
-        {actions()}
-      </form>
+          {errorBox}
+          {actions()}
+        </form>
+      )}
     </Modal>
   );
 }

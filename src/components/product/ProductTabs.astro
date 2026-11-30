@@ -43,6 +43,8 @@ const ytId = youtubeId(videoUrl);
 const launch = new Date(`${site.videoLaunchDate}T00:00:00-05:00`);
 const launchPending = Date.now() < launch.getTime();
 const launchLabel = new Intl.DateTimeFormat(site.locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Lima' }).format(launch);
+/** Canal de YouTube del panel (Redes y WhatsApp, ADR-041); vacío = texto sin enlace */
+const youtubeChannel = site.social.youtube;
 
 const tabs = [
   { id: 'ficha', label: 'Ficha técnica' },
@@ -179,13 +181,8 @@ const tabs = [
         </div>
       ) : (
         <p class="muted ptabs__soon">
-          {launchPending ? (
-            <>
-              Lanzamiento oficial el <strong>{launchLabel}</strong> en nuestro canal de YouTube.
-            </>
-          ) : (
-            <>Próximamente en nuestro canal de YouTube.</>
-          )}
+          {launchPending ? <>Lanzamiento oficial el <strong>{launchLabel}</strong> en </> : <>Próximamente en </>}
+          {youtubeChannel ? <a href={youtubeChannel} target="_blank" rel="noopener noreferrer">nuestro canal de YouTube</a> : 'nuestro canal de YouTube'}.
         </p>
       )
     }

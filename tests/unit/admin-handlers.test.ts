@@ -6,6 +6,7 @@ import { ConflictError, serializeJson, type ContentStore, type StoredFile } from
 import { DIRS, deleteEntry, deployStatus, getCatalog, mapDeployState, me, patchEntry, putEntry, referencesTo } from '../../functions/api/admin/_lib/handlers';
 import { HttpError } from '../../functions/api/admin/_lib/http';
 import { makePart, makeProduct, premiumVariant, variant } from './fixtures';
+import { textsOf } from '../../src/domain/textsEdit';
 
 /** Handlers del panel (ADR-018) con un almacén en memoria: política, concurrencia por sha, validación y referencias. */
 
@@ -177,6 +178,25 @@ describe('PATCH', () => {
     const res = await patchEntry(asEditor(), 'products', 'tigre-test', { sha: 'sha-2', hidden: false });
     expect(res.commit?.message).toContain('mostrar');
     expect('hidden' in (JSON.parse(store.writes[0]!.content) as Record<string, unknown>)).toBe(false);
+  });
+
+  it('editor cambia textos: commit con "textos: …" y la ficha pasa por el esquema', async () => {
+    const texts = { ...textsOf(aguila), description: 'Bicimoto urbana.' };
+    const res = await patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', texts });
+    expect(res.commit?.message).toBe('chore(catalog): actualizar aguila-test por william\n\ntextos: descripción');
+    expect(res.data.description).toBe('Bicimoto urbana.');
+    const bad = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: res.sha, texts: { ...texts, subtitle: '' } }));
+    expect(bad.code).toBe('validation');
+  });
+
+  it('precio y textos en el mismo PATCH: una sola escritura con los dos cambios; la regla Premium ≥ Estándar sigue mandando', async () => {
+    const texts = { ...textsOf(aguila), description: 'Ahora más barata.' };
+    const res = await patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', prices: { estandar: 125000 }, texts });
+    expect(store.writes).toHaveLength(1);
+    expect(res.commit?.message).toBe('chore(catalog): actualizar aguila-test por william\n\nEstándar: 120000 → 125000\ntextos: descripción');
+    const bad = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: res.sha, prices: { premium: 100 }, texts }));
+    expect(bad.code).toBe('validation');
+    expect(store.writes).toHaveLength(1);
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   CONTACT_SUBJECTS,
+  GENERAL_MESSAGE,
   SUPPORT_MESSAGE,
   buildContactMessage,
   buildInquiryMessage,
@@ -14,6 +15,7 @@ import {
 } from '../../src/services/whatsapp/WhatsAppMessageBuilder';
 import { addItem, emptyCart } from '../../src/domain/cart';
 import { bikeItem, cartWith, norm, partItem } from './fixtures';
+import { site } from '../../src/config/site';
 
 const MAX = 10;
 const fullCart = (notes = '') => {
@@ -29,13 +31,13 @@ describe('buildMessage', () => {
     // 2 × 1,500 + 450 + 2 × 129 = S/ 3,708
     expect(msg).toBe(
       [
-        'Hola, estoy interesado en realizar el siguiente pedido:',
+        site.messages.orderGreeting,
         '• Águila Test\nVariante: Premium\nColor: Negro\nCantidad: 2',
         '• Batería 48V 20Ah\nCantidad: 1',
         '• Casco integral\nCantidad: 2',
         'Total estimado: S/ 3,708',
         'Notas: Entrega en Lima',
-        '¿Pueden confirmarme disponibilidad y condiciones de compra?',
+        site.messages.orderClosing,
       ].join('\n\n'),
     );
   });
@@ -126,10 +128,8 @@ describe('buildUrl', () => {
 
 describe('buildInquiryMessage', () => {
   it('con y sin variante', () => {
-    expect(buildInquiryMessage('Golden Eagle')).toBe(
-      'Hola, me interesa el modelo Golden Eagle. ¿Pueden darme más información sobre disponibilidad, precio y condiciones de compra?',
-    );
-    expect(buildInquiryMessage('Golden Eagle', 'Premium')).toContain('Golden Eagle (Premium).');
+    expect(buildInquiryMessage('Golden Eagle')).toBe(site.messages.inquiry.replace('{modelo}', 'Golden Eagle'));
+    expect(buildInquiryMessage('Golden Eagle', 'Premium')).toBe(site.messages.inquiry.replace('{modelo}', 'Golden Eagle (Premium)'));
   });
 });
 
@@ -137,7 +137,7 @@ describe('buildRequest', () => {
   it('devuelve teléfono, mensaje y url coherentes', () => {
     const req = buildRequest(fullCart('Entrega en Lima'), { phone: '51900000000' });
     expect(req.phone).toBe('51900000000');
-    expect(req.message).toContain('estoy interesado en realizar el siguiente pedido');
+    expect(req.message).toContain(site.messages.orderGreeting);
     expect(req.url).toBe(buildUrl('51900000000', req.message));
     expect(decodeURIComponent(req.url.split('text=')[1]!)).toBe(req.message);
   });
@@ -218,9 +218,21 @@ describe('buildMailto y SUPPORT_MESSAGE', () => {
     expect(u.protocol).toBe('mailto:');
     expect(u.searchParams.get('body')).toBe('línea 1\nlínea 2 & fin');
   });
-  it('mensaje de soporte con huecos para modelo y problema', () => {
-    expect(SUPPORT_MESSAGE).toContain('RAIDEN');
-    expect(SUPPORT_MESSAGE).toMatch(/Modelo: ___/);
-    expect(SUPPORT_MESSAGE).toMatch(/Problema: ___/);
+  it('el mensaje de soporte es el del panel', () => {
+    expect(SUPPORT_MESSAGE).toBe(site.messages.support);
+  });
+});
+
+describe('mensajes desde contact.json (ADR-041)', () => {
+  it('saludo, cierre, soporte y asesoría son los del panel', () => {
+    const msg = buildMessage(emptyCart());
+    expect(msg.startsWith(site.messages.orderGreeting)).toBe(true);
+    expect(msg.endsWith(site.messages.orderClosing)).toBe(true);
+    expect(SUPPORT_MESSAGE).toBe(site.messages.support);
+    expect(GENERAL_MESSAGE).toBe(site.messages.general);
+  });
+  it('la consulta rellena {modelo} con nombre y versión', () => {
+    expect(buildInquiryMessage('Golden Eagle', 'Premium')).toBe(site.messages.inquiry.replace('{modelo}', 'Golden Eagle (Premium)'));
+    expect(buildInquiryMessage('Golden Eagle')).not.toContain('{modelo}');
   });
 });

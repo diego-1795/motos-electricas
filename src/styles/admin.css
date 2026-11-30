@@ -1078,3 +1078,94 @@
 .adm-count--corta strong {
   color: var(--warning);
 }
+
+/* Diálogo Textos (ADR-040): campo con su ayuda y contador pegados; bloques de tecnología y preguntas */
+.adm-text-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.adm-blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+.adm-blocks__item {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--s-3);
+  display: grid;
+  gap: var(--s-2);
+}
+.adm-blocks__actions {
+  display: flex;
+  gap: var(--s-2);
+  justify-content: flex-end;
+}
+
+/* Revisa los textos (ADR-040) */
+.adm-review__title {
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-lg);
+}
+.adm-review__list {
+  list-style: none;
+  margin: var(--s-3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+.adm-review__item {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--s-3);
+  background: var(--bg-elev);
+}
+.adm-review__check {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.adm-review__text {
+  margin: var(--s-2) 0 0;
+  overflow-wrap: anywhere;
+}
+.adm-review__text del {
+  text-decoration: line-through;
+  color: var(--danger);
+}
+.adm-review__text ins {
+  text-decoration: none;
+  font-weight: var(--fw-semibold);
+  color: var(--success);
+}
+
+/* Pestaña "Redes y WhatsApp" (ADR-041): fila enlace + "Abrir" y vista previa del mensaje tal como llega */
+.adm-contact .adm-url-row {
+  align-items: flex-end;
+}
+.adm-contact .adm-url-row .btn {
+  min-height: 2.75rem;
+}
+.adm-wa-preview {
+  margin-top: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--success);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+.adm-wa-preview__label {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--fg-muted);
+}
+.adm-wa-preview__text {
+  margin: var(--s-1) 0 0;
+  font-size: var(--fs-sm);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
