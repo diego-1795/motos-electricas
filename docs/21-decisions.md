@@ -642,3 +642,35 @@ Desaparecen los iconos por tipo de repuesto (`accessoryIcon`). `tests/unit/whats
 **Alternativas consideradas.** *Emojis antiguos (✋, ⚡):* podrían aguantar, pero no estaba comprobado en WhatsApp Web y no hay equivalentes para moto, batería o total. *Dejarlos:* en el ordenador el cliente envía "Hola �".
 
 **Consecuencias.** El mensaje se ve igual en el móvil, en la app de escritorio y en WhatsApp Web. Cuando los mensajes sean editables desde el panel (spec `docs/26`), el panel avisará si se escribe un emoji.
+
+## ADR-040 — Textos de cada moto en el panel y aviso "Revisa los textos"
+
+**Fecha:** 2026-11-29 · **Estado:** aceptada
+
+**Contexto.** El panel dejaba al editor cambiar precio y especificaciones, pero no los textos. El 2026-11-28 la Titan Rhino pasó a S/ 2,800 y 1,000 W, y unos 15 textos quedaron con los valores antiguos (ADR-038). Diego pidió dos cosas: que lo que se cambia por el panel quede alineado y que el texto de cada moto también pueda cambiarse.
+
+**Decisión.**
+- **Diálogo Textos.** Cada moto, también las promociones, tiene un diálogo Textos para admin y editor. Permite editar subtítulo, claim, descripción, la descripción de cada versión, destacados, tecnología, las preguntas frecuentes de la moto y el título y la descripción para Google, estos dos con contador (`SEO_TITLE_IDEAL` = 60 y `descriptionLength`, ADR-037).
+  - La lógica vive en `src/domain/textsEdit.ts`, que es puro. Los límites se miden sobre el texto ya limpio. Se rechazan los caracteres de control y los invisibles de dirección.
+  - Los errores usan la misma etiqueta y la misma posición que la pantalla ("Texto del bloque 2", "Puntos destacados, línea 3").
+  - Abrir y guardar sin tocar nada deja la ficha idéntica: hay un test por cada moto real.
+- **Revisa los textos.** Al guardar especificaciones o un precio de la tabla, `src/domain/textAlign.ts` compara los valores efectivos de cada versión antes y después del cambio. Después busca el valor antiguo en los textos y en las características, tanto las de la ficha como las de cada versión.
+  - **Formas que reconoce:** las habituales de precio (con céntimos según `formatMoney`), potencia, velocidad, autonomía (también "entre X y Y km" y "X a Y km"), voltaje, Ah, kWh, carga máxima, horas de carga y garantía.
+  - **Sustitución:** solo cambia números completos, conserva la coma decimal y escribe el valor nuevo con el formato de la web.
+  - **Valores ambiguos:** no propone nada si un valor antiguo pasa a dos valores distintos o si otra versión mantiene el antiguo.
+  - **Selección:** cada frase lleva su casilla, marcada por defecto.
+  - **Guardado único:** el dato, los textos y las características marcadas van en un solo PATCH, es decir, en un solo commit. Las características vuelven a `specs.features` o a `variantSpecs[id].features`. `texts` solo viaja si se marcó algún texto.
+- **Tabla de precios.**
+  - Las revisiones se abren de una en una.
+  - Antes de revisar se espera a que termine la cola de escrituras de la fila.
+  - El PATCH revisado usa el sha de la versión que se revisó, así que si alguien la cambió entretanto, la respuesta es 409 en lugar de pisar sus textos.
+  - `latestEntry` en el contexto del panel da la ficha más reciente, igual que `latestSha` da el sha.
+- **PATCH de producto con `texts`.** El servidor comprueba la forma y los límites (`parseTexts`, `textsErrors`), aplica los textos (`applyTexts`) y revalida la ficha con el esquema. En el commit, el cuerpo dice qué cambió ("textos: descripción, SEO").
+- **Modal.** `showModal()` pasa a `useLayoutEffect` para que el foco inicial que pone un hijo con `useEffect` no se pierda. Lo usan el paso "Revisa los textos" y "Contraseña actual" en "Cambiar contraseña".
+
+**Fuera del alcance.** Las categorías, las FAQs generales y el blog no entran: los alinea el desarrollador al traer cambios del panel (ADR-038).
+
+**Consecuencias.**
+- El editor puede cambiar los textos públicos y el SEO de las motos, y cada cambio queda en el historial.
+- Si una frase dice el valor con otras palabras ("mil vatios"), hay que repasarla a mano en "Textos".
+- Si otra versión mantiene el valor antiguo, la frase tampoco se propone, porque no se sabe a qué versión se refiere.

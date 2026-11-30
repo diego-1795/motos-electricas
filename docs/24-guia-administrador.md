@@ -34,7 +34,8 @@ En la esquina superior derecha del panel hay un enlace **Ayuda** que abre esta g
 | Ocultar o mostrar un producto o repuesto | Sí | Sí |
 | Cambiar las especificaciones de motos y repuestos (sección 4b) | Sí | Sí |
 | Poner el stock (unidades) de cada versión y repuesto (sección 4c) | Sí | Sí |
-| Editar la ficha completa (nombre, descripción, versiones, colores, manual, ficha técnica, video…) | Sí | No |
+| Cambiar los textos de cada moto: descripción, destacados, tecnología, preguntas y Google (sección 4d) | Sí | Sí |
+| Editar la ficha completa (nombre, versiones, colores, manual, ficha técnica, video…) | Sí | No |
 | Agregar o borrar productos y repuestos | Sí | No |
 | Escribir, editar o borrar artículos del blog | Sí | Sí, salvo la foto del artículo (la pone el administrador) |
 | Subir el PDF del manual o de la ficha técnica | Sí | No |
@@ -86,6 +87,30 @@ Con un número, la web decide sola:
 | Más | En stock | En stock |
 
 Si la ficha está en "Bajo pedido" o "Próximamente", con 0 unidades se mantiene eso (se puede seguir pidiendo). La web **nunca muestra el número**, solo el aviso. Como las ventas cierran por WhatsApp, el stock **no baja solo**: actualízalo cuando vendas o recibas mercadería (cada cambio se publica en unos minutos, como un precio).
+
+## 4d. Textos de cada moto (administrador y editor)
+
+Cada moto tiene un botón **Textos**, también las de la pestaña Promociones. Desde ahí cambias lo que se lee en su página y en Google:
+
+- subtítulo, claim y descripción;
+- la descripción corta de cada versión;
+- los **puntos destacados**, uno por línea;
+- los bloques de **Tecnología** y las **preguntas frecuentes** de esa moto. **Añadir** crea uno nuevo, las flechas los ordenan y **Quitar** los borra;
+- el **título y la descripción para Google**, con contador. Conviene que el título no pase de 60 caracteres y la descripción, de 160.
+
+Pulsa **Guardar textos**. Si falta algo obligatorio o un texto es demasiado largo, el panel dice en rojo qué campo es ("Texto del bloque 2: es obligatorio") y no guarda.
+
+### Si cambias un precio o una especificación
+
+Al guardar, el panel busca el valor antiguo en los textos y en las características de esa moto, por ejemplo "800 W" o "S/ 2,700". Si lo encuentra, antes de guardar te enseña **Revisa los textos**: una lista de frases con el cambio resaltado, cada una con su casilla marcada. Tienes tres opciones:
+
+- **Guardar con los textos marcados**: guarda el dato y las frases marcadas. Desmarca antes las que no quieras cambiar.
+- **Guardar solo el dato**: si prefieres repasar los textos tú en **Textos**.
+- **Volver**: regresa sin guardar, con lo que habías escrito.
+
+El dato y los textos se publican de una vez.
+
+El panel solo reconoce las formas habituales de escribir cada valor ("1,000 W", "48V 20Ah", "S/ 2,800", "35 km/h"…). Si una frase lo dice con otras palabras ("mil vatios", "casi un kilovatio"), no la encuentra: revísala en **Textos**. Si otra versión de la moto mantiene el valor antiguo, tampoco propone cambiarlo, porque no sabría a qué versión se refiere la frase.
 
 ## 5. Agregar un producto nuevo (solo administrador)
 
