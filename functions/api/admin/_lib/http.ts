@@ -70,6 +70,12 @@ export const upstream = (message: string, details?: string[]) => new HttpError('
  */
 export const configError = (message: string) => new TechnicalError('config', `Configuración incompleta del panel: ${message}`, 'Falta parte de la configuración del panel; avisa al administrador');
 
+/**
+ * 400 por un sha (versión del fichero) ausente o mal formado. El panel siempre lo envía: solo pasa con una
+ * página desfasada o una llamada a mano. El detalle va al log; el panel pide recargar (ADR-042).
+ */
+export const badVersion = (detail: string) => new TechnicalError('bad_request', detail, 'Faltan datos para guardar: recarga la página e inténtalo de nuevo');
+
 export const NO_STORE: Record<string, string> = { 'Cache-Control': 'no-store' };
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {

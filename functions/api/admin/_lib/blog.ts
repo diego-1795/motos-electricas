@@ -5,7 +5,7 @@ import { parsePost } from '../../../../src/content/schemas';
 import type { ContentStore, ListedFile } from './github';
 import type { HandlerContext } from './handlers';
 import { DIRS } from './handlers';
-import { badRequest, conflict, forbidden, isPlainObject, notFound, upstream, validation, type HttpError } from './http';
+import { badRequest, badVersion, conflict, forbidden, isPlainObject, notFound, upstream, validation, type HttpError } from './http';
 
 /**
  * Handlers del blog (ADR-023): artículos Markdown de src/content/blog/<slug>.md, solo para el rol admin.
@@ -115,7 +115,7 @@ const staleSha = (slug: string) => conflict(`El artículo ${slug} cambió desde 
 export async function putPost(ctx: HandlerContext, slug: string, body: unknown): Promise<BlogWriteResult> {
   requireBlog(ctx);
   if (!isPlainObject(body)) throw badRequest('El cuerpo debe ser un objeto');
-  if (body.sha !== undefined && (typeof body.sha !== 'string' || !body.sha.trim())) throw badRequest('sha debe ser texto si se envía');
+  if (body.sha !== undefined && (typeof body.sha !== 'string' || !body.sha.trim())) throw badVersion('sha debe ser texto si se envía');
   const sha = body.sha as string | undefined;
   const reason = optionalReason(body);
   if (!isPlainObject(body.frontmatter)) throw badRequest('Falta frontmatter con los datos del artículo');
@@ -148,7 +148,7 @@ export async function putPost(ctx: HandlerContext, slug: string, body: unknown):
 export async function deletePost(ctx: HandlerContext, slug: string, body: unknown): Promise<DeleteResult> {
   requireBlog(ctx);
   if (!isPlainObject(body)) throw badRequest('El cuerpo debe ser un objeto');
-  if (typeof body.sha !== 'string' || !body.sha.trim()) throw badRequest('Falta el sha actual del fichero en el cuerpo');
+  if (typeof body.sha !== 'string' || !body.sha.trim()) throw badVersion('Falta el sha actual del fichero en el cuerpo');
   const reason = optionalReason(body);
   const path = blogPath(slug);
   const existing = (await listPostFiles(ctx.store)).find((f) => f.path === path);
