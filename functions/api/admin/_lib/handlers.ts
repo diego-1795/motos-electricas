@@ -16,7 +16,7 @@ import type { Part, Product } from '../../../../src/domain/types';
 import { parsePart, parseProduct, type ParseResult } from '../../../../src/content/schemas';
 import type { Env } from './env';
 import { serializeJson, type ContentStore, type ListedFile } from './github';
-import { badRequest, conflict, forbidden, isPlainObject, notFound, upstream, validation, type HttpError } from './http';
+import { badRequest, badVersion, conflict, forbidden, isPlainObject, notFound, upstream, validation, type HttpError } from './http';
 import { publicUser } from './user';
 
 /**
@@ -94,7 +94,7 @@ export async function getCatalog(ctx: HandlerContext): Promise<AdminCatalog> {
 /* ---------- PATCH (admin y editor) ---------- */
 
 function requireSha(body: Record<string, unknown>): string {
-  if (typeof body.sha !== 'string' || !body.sha.trim()) throw badRequest('Falta el sha actual del fichero en el cuerpo');
+  if (typeof body.sha !== 'string' || !body.sha.trim()) throw badVersion('Falta el sha actual del fichero en el cuerpo');
   return body.sha;
 }
 
@@ -161,7 +161,7 @@ function validateEntity<K extends AdminKind>(kind: K, slug: string, data: unknow
 export async function putEntry<K extends AdminKind>(ctx: HandlerContext, kind: K, slug: string, body: unknown): Promise<WriteResult<Entity<K>>> {
   if (!canPerform(ctx.user.role, 'put')) throw forbidden('Solo el administrador puede crear o editar fichas completas');
   if (!isPlainObject(body)) throw badRequest('El cuerpo debe ser un objeto');
-  if (body.sha !== undefined && (typeof body.sha !== 'string' || !body.sha.trim())) throw badRequest('sha debe ser texto si se envía');
+  if (body.sha !== undefined && (typeof body.sha !== 'string' || !body.sha.trim())) throw badVersion('sha debe ser texto si se envía');
   const sha = body.sha as string | undefined;
   const reason = optionalReason(body);
   if (!isPlainObject(body.data)) throw badRequest('Falta data con la ficha completa');

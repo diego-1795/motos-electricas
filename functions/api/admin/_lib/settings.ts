@@ -3,7 +3,7 @@ import { canPerform, commitMessage } from '../../../../src/domain/adminPolicy';
 import { applySettingsPatch, parseContactSettings } from '../../../../src/domain/contactSettings';
 import { serializeJson } from './github';
 import type { HandlerContext } from './handlers';
-import { HttpError, badRequest, conflict, forbidden, isPlainObject, notFound, upstream, validation } from './http';
+import { HttpError, badRequest, badVersion, conflict, forbidden, isPlainObject, notFound, upstream, validation } from './http';
 
 /**
  * Redes sociales, número y mensajes de WhatsApp (ADR-041). Admin y editor; el número solo el admin
@@ -44,7 +44,7 @@ export async function getSettings(ctx: HandlerContext): Promise<SettingsEntry> {
 export async function patchSettings(ctx: HandlerContext, body: unknown): Promise<SettingsWriteResult> {
   if (!canPerform(ctx.user.role, 'settings')) throw forbidden();
   if (!isPlainObject(body)) throw badRequest('El cuerpo debe ser un objeto');
-  if (typeof body.sha !== 'string' || !body.sha.trim()) throw badRequest('Falta el sha actual del fichero en el cuerpo');
+  if (typeof body.sha !== 'string' || !body.sha.trim()) throw badVersion('Falta el sha actual del fichero en el cuerpo');
   const current = await getSettings(ctx);
   if (body.sha !== current.sha) throw conflict(STALE);
   const r = applySettingsPatch(current.data, body as unknown as SettingsPatch, ctx.user.role);

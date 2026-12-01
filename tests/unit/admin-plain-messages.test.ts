@@ -6,6 +6,7 @@ import { authenticate } from '../../functions/api/admin/_lib/access';
 import { requireKv, requireSecret } from '../../functions/api/admin/_lib/auth';
 import { githubStore } from '../../functions/api/admin/_lib/github';
 import { errorResponse } from '../../functions/api/admin/_lib/http';
+import { patchSettings } from '../../functions/api/admin/_lib/settings';
 import { makePart, makeProduct, variant } from './fixtures';
 import { memoryStore, type MemoryStore } from './memoryStore';
 
@@ -85,6 +86,23 @@ describe('catálogo', () => {
 
   it('crear una ficha con una dirección ya usada → 409 sin ruta ni sha', async () => {
     expect(await respuesta(putEntry(asAdmin(), 'products', 'aguila-test', { data: aguila }))).toEqual({ status: 409, body: { code: 'conflict', error: FICHA_YA_EXISTE } });
+  });
+});
+
+describe('guardar sin la versión del fichero (sha)', () => {
+  const FALTAN_DATOS = { status: 400, body: { code: 'bad_request', error: 'Faltan datos para guardar: recarga la página e inténtalo de nuevo' } };
+  const fmData = { title: 'Otro', description: 'x', category: 'baterias', publishedAt: '2026-10-27T08:00:00.000Z', author: 'Equipo Raiden', relatedProducts: [] };
+
+  it.each([
+    ['cambiar una ficha sin sha', () => patchEntry(asEditor(), 'products', 'aguila-test', { hidden: true })],
+    ['guardar una ficha con sha vacío', () => putEntry(asAdmin(), 'products', 'aguila-test', { sha: '  ', data: aguila })],
+    ['borrar una ficha sin sha', () => deleteEntry(asAdmin(), 'repuestos', 'motor-test', {})],
+    ['guardar un artículo con sha que no es texto', () => putPost(asEditor(), 'bateria', { sha: 5, frontmatter: fmData, body: 'Texto.' })],
+    ['borrar un artículo sin sha', () => deletePost(asEditor(), 'bateria', {})],
+    ['cambiar redes y WhatsApp sin sha', () => patchSettings(asEditor(), { instagram: 'https://www.instagram.com/raiden.peru/' })],
+  ])('%s → 400 en llano; el detalle, al log', async (_caso, fn) => {
+    expect(await respuesta(fn())).toEqual(FALTAN_DATOS);
+    expect(logged()).toMatch(/\bsha\b/);
   });
 });
 
