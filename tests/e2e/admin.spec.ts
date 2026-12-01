@@ -1579,9 +1579,13 @@ test.describe('Panel de administración', () => {
   async function twoRowReviews(page: Page, calls: Captured[]) {
     await seoWithPrice(page);
     await seoWithPrice(page, 'tigre-test', 'Tigre Test | S/ 2,700');
+    // "Oculto" de Águila no responde hasta que se ha pulsado "Guardar" en Tigre (no un tiempo fijo: en móvil y con la
+    // CI cargada el clic puede tardar más, y la revisión de Águila taparía el botón de Tigre)
+    let releaseHidden!: () => void;
+    const hiddenGate = new Promise<void>((r) => (releaseHidden = r));
     await page.route('**/api/admin/products/aguila-test', async (route) => {
       const b = route.request().postDataJSON() as { hidden?: boolean } | null;
-      if (route.request().method() === 'PATCH' && b?.hidden !== undefined) await new Promise((r) => setTimeout(r, 800));
+      if (route.request().method() === 'PATCH' && b?.hidden !== undefined) await hiddenGate;
       return route.fallback();
     });
     await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
@@ -1589,6 +1593,8 @@ test.describe('Panel de administración', () => {
     await page.locator('[data-hidden-toggle="aguila-test"]').click();
     await page.locator('[data-price-save="aguila-test:estandar"]').click();
     await page.locator('[data-price-save="tigre-test:estandar"]').click();
+    await expect(page.getByRole('dialog')).toContainText('Revisa los textos: Tigre Test');
+    releaseHidden();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('Revisa los textos: Tigre Test');
     await expect(page.locator('[data-hidden-toggle="aguila-test"]')).toHaveAttribute('aria-checked', 'true');
