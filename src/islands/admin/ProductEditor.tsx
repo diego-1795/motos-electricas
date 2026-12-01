@@ -222,7 +222,7 @@ function fromForm(f: Form): { product: Product } | { errors: string[] } {
 
 /** Editor de ficha completa de producto (solo admin): campos principales + JSON avanzado. */
 export default function ProductEditor({ entry, draft, onClose }: Props) {
-  const { api, catalog, applyWrite, handleError } = useAdmin();
+  const { api, catalog, applyWrite, handleError, errorLines } = useAdmin();
   const creating = !entry;
   const source = entry?.data ?? draft;
   if (!source) return null;
@@ -272,7 +272,7 @@ export default function ProductEditor({ entry, draft, onClose }: Props) {
         setStale(true);
         setErrors([msg, STALE_EDITOR_MESSAGE]);
       } else {
-        setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
+        setErrors(errorLines(err));
       }
     } finally {
       setSaving(false);

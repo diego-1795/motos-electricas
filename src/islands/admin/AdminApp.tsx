@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { AdminCatalog, AdminKind, AdminUser, CatalogEntry, CommitInfo, DeleteResult, WriteResult } from '../../domain/admin';
 import type { Part, Product } from '../../domain/types';
 import { adminApi, AdminApiError, SESSION_EXPIRED_MESSAGE } from '../../services/admin/AdminApiClient';
-import { AdminContext, CONFLICT_MESSAGE, GENERIC_ERROR, findEntry, isPromo, kindLabel, normalize, roleLabel, type AdminCtx, type AdminTab, type Tone } from './context';
+import { AdminContext, CONFLICT_MESSAGE, GENERIC_ERROR, errorLines, findEntry, plainMessage, isPromo, kindLabel, normalize, roleLabel, type AdminCtx, type AdminTab, type Tone } from './context';
 import CatalogTable from './CatalogTable';
 import DeployBanner from './DeployBanner';
 import AccessPanel from './AccessPanel';
@@ -80,7 +80,7 @@ export default function AdminApp() {
         if (e instanceof AdminApiError && e.status === 401) setPhase({ kind: 'login', notice: SESSION_EXPIRED_MESSAGE });
         else if (e instanceof AdminApiError && e.status === 403) setPhase({ kind: 'denied', status: 403, message: e.message });
         else if (e instanceof AdminApiError && e.code === 'config') setPhase({ kind: 'error', message: e.message, config: true });
-        else setPhase({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+        else setPhase({ kind: 'error', message: plainMessage(e) });
       }
     },
     [api],
@@ -97,7 +97,7 @@ export default function AdminApp() {
       if (e instanceof AdminApiError && e.status === 401) setPhase({ kind: 'login', notice: e.message === SESSION_EXPIRED_MESSAGE ? e.message : undefined });
       else if (e instanceof AdminApiError && e.status === 403) setPhase({ kind: 'denied', status: 403, message: e.message });
       else if (e instanceof AdminApiError && e.code === 'config') setPhase({ kind: 'error', message: e.message, config: true });
-      else setPhase({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+      else setPhase({ kind: 'error', message: plainMessage(e) });
     }
   }, [api, enter]);
 
@@ -132,7 +132,7 @@ export default function AdminApp() {
         setPhase({ kind: 'login', notice: SESSION_EXPIRED_MESSAGE });
         return;
       }
-      notify(`No se pudo recargar el catálogo: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      notify(`No se pudo recargar el catálogo: ${plainMessage(e)}`, 'error');
     }
   }, [api, notify]);
 
@@ -162,19 +162,10 @@ export default function AdminApp() {
           void reload();
           return CONFLICT_MESSAGE;
         }
-        // El aviso del servidor ya viene en llano (ADR-042): se muestra tal cual (ADR-043). Los motivos de una
-        // validación o de un conflicto son de la tienda; los demás (p. ej. un artículo guardado que no pasa el
-        // esquema) solo los ve el administrador
-        const showDetails = err.details.length > 0 && (err.code === 'validation' || err.code === 'conflict' || technicalRef.current);
-        const text = showDetails ? `${err.message}: ${err.details.join('; ')}` : err.message;
-        notify(text, 'error');
-        return text;
       }
-      // Un Error propio del panel ("La ficha ya no está en el catálogo…") es llano; uno del navegador o de un fallo
-      // de programación (TypeError…) no: va a la consola y la tienda ve el aviso genérico
-      const plain = err instanceof Error && err.constructor === Error && err.message;
-      if (!plain) console.error('[admin]', err);
-      const text = plain || GENERIC_ERROR;
+      // El aviso del servidor ya viene en llano (ADR-042) y se muestra tal cual, con la regla de errorLines (ADR-043)
+      const [head = GENERIC_ERROR, ...details] = errorLines(err, technicalRef.current);
+      const text = details.length ? `${head}: ${details.join('; ')}` : head;
       notify(text, 'error');
       return text;
     },
@@ -243,9 +234,11 @@ export default function AdminApp() {
     [api, load],
   );
 
+  const lines = useCallback((err: unknown) => errorLines(err, technicalRef.current), []);
+
   const ctx = useMemo<AdminCtx | null>(
-    () => (phase.kind === 'ready' ? { user: phase.user, catalog: phase.catalog, api, notify, applyWrite, applyDelete, announce, handleError, reload, whenReloaded, reloadSeq, latestSha, latestEntry } : null),
-    [phase, api, notify, applyWrite, applyDelete, announce, handleError, reload, whenReloaded, reloadSeq, latestSha, latestEntry],
+    () => (phase.kind === 'ready' ? { user: phase.user, catalog: phase.catalog, api, notify, applyWrite, applyDelete, announce, handleError, errorLines: lines, reload, whenReloaded, reloadSeq, latestSha, latestEntry } : null),
+    [phase, api, notify, applyWrite, applyDelete, announce, handleError, lines, reload, whenReloaded, reloadSeq, latestSha, latestEntry],
   );
 
   const liveRegions = (

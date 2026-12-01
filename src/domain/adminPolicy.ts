@@ -1,6 +1,6 @@
 import type { AdminRole, PartPatch, ProductPatch } from './admin';
 import { isUsername, normalizeUsername } from './adminAuth';
-import type { Part, Product } from './types';
+import type { Money, Part, Product } from './types';
 import { formatMoney } from './money';
 import { partSpecsChanges, partSpecsErrors, specsChanges } from './specsEdit';
 import { stockErrors } from './stock';
@@ -71,6 +71,14 @@ function priceErrors(amount: unknown, label: string): string[] {
  * stock, especificaciones y `texts` (subtítulo, claim, descripciones, destacados, tecnología, FAQ y SEO);
  * cualquier otra clave o un variantId desconocido se rechaza. Devuelve una copia (no muta).
  */
+/**
+ * La Premium más barata que la Estándar, en soles y en llano (ADR-043): lo puede ver el editor si otra persona cambió la
+ * Estándar a la vez. Dice lo mismo que la regla del cliente (CatalogTable), que busca 'Premium' en el texto.
+ */
+export function premiumError(prem: Money, est: Money): string {
+  return `La versión Premium (${formatMoney(prem)}) no puede ser más barata que la Estándar (${formatMoney(est)})`;
+}
+
 export function applyProductPatch(original: Product, patch: ProductPatch): PatchResult<Product> {
   const errors = unknownKeys(patch, PRODUCT_PATCH_KEYS);
   const changes: string[] = [];
@@ -163,8 +171,7 @@ export function applyProductPatch(original: Product, patch: ProductPatch): Patch
   const est = value.variants.find((v) => v.tier === 'estandar');
   const prem = value.variants.find((v) => v.tier === 'premium');
   if (est && prem && prem.price.amount < est.price.amount) {
-    // En soles, no en céntimos: lo puede ver el editor si otra persona cambió la Estándar a la vez (ADR-043). 'Premium' se mantiene: CatalogTable lo busca
-    return { ok: false, errors: [`La versión Premium (${formatMoney(prem.price)}) no puede costar menos que la Estándar (${formatMoney(est.price)})`] };
+    return { ok: false, errors: [premiumError(prem.price, est.price)] };
   }
   return { ok: true, value, changes };
 }

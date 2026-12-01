@@ -91,7 +91,7 @@ function fromForm(f: Form): { part: Part } | { errors: string[] } {
 
 /** Editor de ficha de repuesto (solo admin). */
 export default function PartEditor({ entry, draft, onClose }: Props) {
-  const { api, catalog, applyWrite, handleError } = useAdmin();
+  const { api, catalog, applyWrite, handleError, errorLines } = useAdmin();
   const creating = !entry;
   const source = entry?.data ?? draft;
   if (!source) return null;
@@ -135,7 +135,7 @@ export default function PartEditor({ entry, draft, onClose }: Props) {
         setStale(true);
         setErrors([msg, STALE_EDITOR_MESSAGE]);
       } else {
-        setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
+        setErrors(errorLines(err));
       }
     } finally {
       setSaving(false);

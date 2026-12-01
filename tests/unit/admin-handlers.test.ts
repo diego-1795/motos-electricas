@@ -3,7 +3,7 @@ import type { AdminUser, CommitInfo } from '../../src/domain/admin';
 import type { Part, Product } from '../../src/domain/types';
 import { pen } from '../../src/domain/money';
 import { ConflictError, serializeJson, type ContentStore, type StoredFile } from '../../functions/api/admin/_lib/github';
-import { DATA_PLAIN, DIRS, deleteEntry, deployStatus, getCatalog, mapDeployState, me, patchEntry, plainDetails, putEntry, referencesTo } from '../../functions/api/admin/_lib/handlers';
+import { DATA_PLAIN, DIRS, deleteEntry, deployStatus, getCatalog, knownPlain, mapDeployState, me, patchEntry, plainDetails, putEntry, referencesTo } from '../../functions/api/admin/_lib/handlers';
 import { HttpError } from '../../functions/api/admin/_lib/http';
 import { makePart, makeProduct, premiumVariant, variant } from './fixtures';
 import { textsOf } from '../../src/domain/textsEdit';
@@ -114,9 +114,13 @@ describe('PATCH', () => {
   });
 
   it('clave extra → 422 validation con details y sin escribir', async () => {
-    const err = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', name: 'Otro nombre' }));
+    const err = await fails(patchEntry(asAdmin(), 'products', 'aguila-test', { sha: 'sha-1', name: 'Otro nombre' }));
     expect(err).toMatchObject({ status: 422, code: 'validation' });
     expect(err.details).toEqual(['campo no permitido en PATCH: name']);
+    // ADR-043: el editor no ve la clave del contrato, sino un motivo llano
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', name: 'Otro nombre' }))).details).toEqual([DATA_PLAIN]);
+    spy.mockRestore();
     expect(store.writes).toHaveLength(0);
   });
 
@@ -146,18 +150,18 @@ describe('PATCH', () => {
 
   it('__proto__ en el cuerpo o en prices → 422 sin escribir (JSON.parse crea una clave propia, no un prototipo)', async () => {
     const body = JSON.parse('{"sha":"sha-1","__proto__":{"role":"admin"},"prices":{"estandar":125000}}') as Record<string, unknown>;
-    const err = await fails(patchEntry(asEditor(), 'products', 'aguila-test', body));
+    const err = await fails(patchEntry(asAdmin(), 'products', 'aguila-test', body));
     expect(err).toMatchObject({ status: 422 });
     expect(err.details).toEqual(['campo no permitido en PATCH: __proto__']);
     const body2 = JSON.parse('{"sha":"sha-1","prices":{"__proto__":{"estandar":1},"constructor":5}}') as Record<string, unknown>;
-    const err2 = await fails(patchEntry(asEditor(), 'products', 'aguila-test', body2));
+    const err2 = await fails(patchEntry(asAdmin(), 'products', 'aguila-test', body2));
     expect(err2.details).toEqual(expect.arrayContaining([expect.stringMatching(/variante desconocida: __proto__/), expect.stringMatching(/variante desconocida: constructor/)]));
     expect(store.writes).toHaveLength(0);
   });
 
   it('prices que no es un objeto plano (array, texto, número) → 422', async () => {
     for (const prices of [[125000], 'estandar=125000', 125000, true]) {
-      const err = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', prices }));
+      const err = await fails(patchEntry(asAdmin(), 'products', 'aguila-test', { sha: 'sha-1', prices }));
       expect(err.status, JSON.stringify(prices)).toBe(422);
       expect(err.details?.some((d) => /prices debe ser un objeto/.test(d)), JSON.stringify(prices)).toBe(true);
     }
@@ -220,16 +224,34 @@ describe('PATCH', () => {
     expect(asAd.details?.some((d) => d.includes('topSpeedKmh'))).toBe(true);
   });
 
-  it('plainDetails: conserva los motivos de las reglas y cambia los demás por uno llano, una sola vez', () => {
+  it('plainDetails: lista blanca; lo que no se sabe llano se cambia por un solo motivo llano', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(plainDetails(['a', 'b'], () => ['a', 'b'])).toEqual(['a', 'b']);
-    expect(plainDetails(['a', 'x.y: Invalid', 'z: Too small'], () => ['a'])).toEqual(['a', DATA_PLAIN]);
-    expect(
-      plainDetails(['x'], () => {
-        throw new TypeError('ficha rota');
-      }),
-    ).toEqual([DATA_PLAIN]);
+    expect(plainDetails(['a', 'b'], ['a', 'b'])).toEqual(['a', 'b']);
+    expect(plainDetails(['a', 'x.y: Invalid', 'z: Too small'], ['a'])).toEqual(['a', DATA_PLAIN]);
+    expect(plainDetails(['x'], [])).toEqual([DATA_PLAIN]);
     spy.mockRestore();
+  });
+
+  it('ADR-043: los motivos de productRules que no son llanos (kWh, slug…) no llegan al editor; la Premium en soles sí', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const kwh = { sha: 'sha-1', specs: { ...aguila.specs, battery: { ...aguila.specs.battery, capacityKwh: 99 } } };
+    const asEd = await fails(patchEntry(asEditor(), 'products', 'aguila-test', kwh));
+    expect(asEd.details).toEqual([DATA_PLAIN]);
+    expect(asEd.details?.join(' ')).not.toMatch(/V·Ah|capacityKwh|kebab|isDefault|céntimos/);
+    const asAd = await fails(patchEntry(asAdmin(), 'products', 'aguila-test', kwh));
+    expect(asAd.details?.join(' ')).toMatch(/capacityKwh/);
+    const cheap = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', prices: { premium: 100000 } }));
+    expect(cheap.details).toEqual(['La versión Premium (S/ 1,000) no puede ser más barata que la Estándar (S/ 1,200)']);
+    const stock = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', stock: { estandar: -1 } }));
+    expect(stock.details).toEqual([DATA_PLAIN]);
+    spy.mockRestore();
+  });
+
+  it('ADR-043: knownPlain reúne los motivos llanos de Textos y de la licencia', () => {
+    const texts = { ...textsOf(aguila), subtitle: '' };
+    expect(knownPlain('products', aguila, { texts })).toContain('Subtítulo: es obligatorio');
+    expect(knownPlain('products', aguila, {}, { ...aguila, specs: { ...aguila.specs, topSpeedKmh: 45 } })).toEqual(['Con más de 32 km/h hace falta licencia: cambia la licencia o la velocidad']);
+    expect(knownPlain('products', aguila, { texts: 'raro', prices: null })).toEqual([]);
   });
 });
 

@@ -2,7 +2,7 @@ import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import type { AdminCatalog, AdminKind, AdminUser, CatalogEntry, CommitInfo, DeleteResult, WriteResult } from '../../domain/admin';
 import type { Part, Product } from '../../domain/types';
-import type { AdminApiClient } from '../../services/admin/AdminApiClient';
+import { AdminApiError, type AdminApiClient } from '../../services/admin/AdminApiClient';
 
 /** Estado compartido del panel (lo provee AdminApp; lo consumen las islas hijas). */
 
@@ -22,6 +22,8 @@ export interface AdminCtx {
   announce(commit: CommitInfo, text: string): void;
   /** Convierte cualquier error en texto legible; un 409 avisa del conflicto y recarga el catálogo. */
   handleError(err: unknown): string;
+  /** errorLines con el rol de quien mira: para las cajas "No se ha guardado:" de los editores (ADR-043) */
+  errorLines(err: unknown): string[];
   /** Vuelve a pedir el catálogo (conserva usuario y pestaña) */
   reload(): Promise<void>;
   /** Se resuelve cuando termina la recarga del catálogo en curso (al momento si no hay ninguna) */
@@ -54,6 +56,29 @@ export const BLOG_CONFLICT_MESSAGE = 'Otra persona cambió este artículo mientr
 export const GENERIC_ERROR = 'Algo salió mal. Vuelve a intentarlo.';
 /** "Revisa los textos" de un precio tras un 409: la tabla ya se ha recargado con la versión actual */
 export const STALE_REVIEW_MESSAGE = 'Pulsa «Volver»: la tabla ya muestra la versión actual de la ficha. Después repite el cambio de precio.';
+
+/**
+ * Texto de un error que no viene del API (ADR-043): un Error propio del panel ("La ficha ya no está en el catálogo…")
+ * es llano y se muestra; uno del navegador o de un fallo de programación (TypeError…) va a la consola y la pantalla
+ * dice GENERIC_ERROR.
+ */
+export function plainMessage(err: unknown): string {
+  if (err instanceof AdminApiError) return err.message;
+  const plain = err instanceof Error && err.constructor === Error && err.message;
+  if (!plain) console.error('[admin]', err);
+  return plain || GENERIC_ERROR;
+}
+
+/**
+ * Líneas de un aviso de error (ADR-043), la misma regla en todo el panel: el aviso del servidor tal cual y, detrás,
+ * sus motivos si son de una validación o de un conflicto (de la tienda) o si quien mira es el administrador
+ * (`technical`). Lo usan handleError y las cajas "No se ha guardado:" de los editores.
+ */
+export function errorLines(err: unknown, technical: boolean): string[] {
+  if (!(err instanceof AdminApiError)) return [plainMessage(err)];
+  const showDetails = err.details.length > 0 && (err.code === 'validation' || err.code === 'conflict' || technical);
+  return showDetails ? [err.message, ...err.details] : [err.message];
+}
 
 export const roleLabel: Record<AdminUser['role'], string> = { admin: 'Administrador', editor: 'Editor' };
 

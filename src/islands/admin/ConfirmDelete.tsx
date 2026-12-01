@@ -32,7 +32,7 @@ const singular: Record<DeleteKind, string> = { products: kindLabel.products.sing
  * (un artículo borrado se recupera del historial).
  */
 export default function ConfirmDelete({ kind, entry, onClose, onDeleted }: Props) {
-  const { api, applyDelete, handleError, reload } = useAdmin();
+  const { api, applyDelete, handleError, errorLines, reload } = useAdmin();
   const [typed, setTyped] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string[]>([]);
@@ -60,10 +60,11 @@ export default function ConfirmDelete({ kind, entry, onClose, onDeleted }: Props
     } catch (err) {
       // 409 aquí puede ser referencia desde otra ficha (related/compatibleWith/accessories), no solo sha: se muestra tal cual.
       if (err instanceof AdminApiError && err.status === 409) {
-        setError([err.message, ...err.details]);
+        setError(errorLines(err));
         if (kind !== 'blog') void reload();
       } else {
-        setError([handleError(err)]);
+        handleError(err);
+        setError(errorLines(err));
       }
     } finally {
       setBusy(false);

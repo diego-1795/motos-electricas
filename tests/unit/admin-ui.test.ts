@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { formatMoney, parseSoles, pen } from '../../src/domain/money';
 import { AdminApiClient, AdminApiError, NO_CONNECTION_MESSAGE, NO_RESPONSE_MESSAGE, SESSION_EXPIRED_MESSAGE } from '../../src/services/admin/AdminApiClient';
-import { centsToInput, safeHttpUrl } from '../../src/islands/admin/context';
+import { centsToInput, errorLines, GENERIC_ERROR, plainMessage, safeHttpUrl } from '../../src/islands/admin/context';
 import { LOCAL_USER_HEADER } from '../../src/domain/admin';
 
 /** Entrada de precios del panel de administración (ADR-018): soles escritos a mano → céntimos. */
@@ -177,7 +177,8 @@ describe('AdminApiClient', () => {
 
     const { api: api2 } = client(() => new Response('["no", "es", "objeto"]', { status: 500 }));
     const err2 = await fails(api2.catalog());
-    expect(err2.code).toBe('config');
+    // ADR-043: un 500 sin `code` es un fallo del servidor, no de configuración
+    expect(err2.code).toBe('upstream');
     expect(err2.message).toBe(NO_RESPONSE_MESSAGE);
 
     const { api: api3 } = client(() => new Response('<html>error</html>', { status: 503 }));
@@ -224,5 +225,27 @@ describe('AdminApiClient', () => {
     expect(err.message).toBe(NO_CONNECTION_MESSAGE);
     expect(err.message).toBe('No hay conexión. Revisa tu internet y vuelve a intentarlo.');
     expect(err.message).not.toMatch(/Failed to fetch|servidor/);
+  });
+});
+
+describe('errorLines y plainMessage (ADR-043): la misma regla en handleError y en las cajas de los editores', () => {
+  it('validación y conflicto: aviso y motivos para los dos roles; el resto, motivos solo para el administrador', () => {
+    const v = new AdminApiError(422, 'validation', 'No se pudo guardar Águila', ['Subtítulo: es obligatorio']);
+    expect(errorLines(v, false)).toEqual(['No se pudo guardar Águila', 'Subtítulo: es obligatorio']);
+    const c = new AdminApiError(409, 'conflict', 'No se puede borrar', ['producto x']);
+    expect(errorLines(c, false)).toEqual(['No se puede borrar', 'producto x']);
+    const u = new AdminApiError(502, 'upstream', 'El artículo /blog/x tiene un problema…', ['category: Invalid option']);
+    expect(errorLines(u, false)).toEqual(['El artículo /blog/x tiene un problema…']);
+    expect(errorLines(u, true)).toEqual(['El artículo /blog/x tiene un problema…', 'category: Invalid option']);
+  });
+
+  it('un Error propio es llano; uno del navegador o de programación da el aviso genérico y va a la consola', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(plainMessage(new Error('La ficha ya no está en el catálogo; recarga la página'))).toBe('La ficha ya no está en el catálogo; recarga la página');
+    expect(plainMessage(new TypeError("Cannot read properties of undefined (reading 'x')"))).toBe(GENERIC_ERROR);
+    expect(errorLines('raro', true)).toEqual([GENERIC_ERROR]);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(GENERIC_ERROR).toBe('Algo salió mal. Vuelve a intentarlo.');
   });
 });

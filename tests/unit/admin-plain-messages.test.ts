@@ -4,7 +4,7 @@ import { blogPath, deletePost, getPost, listPosts, putPost, serializePost } from
 import { DIRS, deleteEntry, getCatalog, patchEntry, putEntry } from '../../functions/api/admin/_lib/handlers';
 import { authenticate } from '../../functions/api/admin/_lib/access';
 import { requireKv, requireSecret } from '../../functions/api/admin/_lib/auth';
-import { githubStore } from '../../functions/api/admin/_lib/github';
+import { ConflictError, STORE_CONFLICT, githubStore } from '../../functions/api/admin/_lib/github';
 import { errorResponse } from '../../functions/api/admin/_lib/http';
 import { patchSettings } from '../../functions/api/admin/_lib/settings';
 import { makePart, makeProduct, variant } from './fixtures';
@@ -31,6 +31,7 @@ const FICHA_NO_ENCONTRADA = 'No se ha encontrado esta ficha: puede que la hayan 
 const FICHA_ROTA = 'Hay una ficha del catálogo guardada con datos que el panel no entiende; avisa al administrador';
 const FICHA_CAMBIADA = 'Esta ficha cambió desde que la cargaste: recarga e inténtalo de nuevo';
 const FICHA_YA_EXISTE = 'Ya hay una ficha con esa dirección: elige otra';
+const ARTICULO_CAMBIADO = 'Otra persona cambió este artículo mientras tanto: recarga la página e inténtalo de nuevo';
 const ARTICULO_NO_ENCONTRADO = 'No se ha encontrado este artículo: puede que lo hayan borrado. Recarga la página';
 
 let store: MemoryStore;
@@ -133,6 +134,32 @@ describe('configuración incompleta del panel', () => {
 });
 
 describe('blog', () => {
+  it('ADR-043: un conflicto del almacén al crear, editar o borrar (carrera) llega en llano: sin ruta, GitHub ni sha; el detalle, al log', async () => {
+    const fmData = { title: 'Nuevo', description: 'x', category: 'baterias', publishedAt: '2026-10-27T08:00:00.000Z', author: 'Equipo Raiden', relatedProducts: [] };
+    const conflictWith = (path: string) => () => {
+      throw new ConflictError(`Conflicto en GitHub para ${path}: sha does not match`);
+    };
+    store.write = conflictWith(blogPath('nuevo'));
+    expect(await respuesta(putPost(asEditor(), 'nuevo', { frontmatter: fmData, body: 'Texto.' }))).toEqual({ status: 409, body: { code: 'conflict', error: 'Ya hay un artículo con ese título: cámbialo un poco' } });
+    expect((await respuesta(putPost(asAdmin(), 'nuevo', { frontmatter: fmData, body: 'Texto.' }))).body.error).toBe('Ya existe un artículo con la dirección /blog/nuevo: elige otra');
+    expect(logged()).toContain(blogPath('nuevo'));
+    const actual = await getPost(asEditor(), 'bateria');
+    store.write = conflictWith(blogPath('bateria'));
+    expect(await respuesta(putPost(asEditor(), 'bateria', { sha: actual.sha, frontmatter: actual.frontmatter, body: 'Otro texto.' }))).toEqual({ status: 409, body: { code: 'conflict', error: ARTICULO_CAMBIADO } });
+    store.remove = conflictWith(blogPath('bateria'));
+    expect(await respuesta(deletePost(asEditor(), 'bateria', { sha: actual.sha }))).toEqual({ status: 409, body: { code: 'conflict', error: ARTICULO_CAMBIADO } });
+  });
+
+  it('ADR-043: el conflicto del almacén, sin traducir por un _lib, también sale en llano', async () => {
+    expect(await respuesta(Promise.reject(new ConflictError('Conflicto en GitHub para src/content/blog/x.md: sha does not match')))).toEqual({ status: 409, body: { code: 'conflict', error: STORE_CONFLICT } });
+    expect(logged()).toContain('src/content/blog/x.md');
+  });
+
+  it('ADR-043: la dirección ya usada (sin carrera) se dice según el rol', async () => {
+    const fmData = { title: 'Otra', description: 'x', category: 'baterias', publishedAt: '2026-10-27T08:00:00.000Z', author: 'Equipo Raiden', relatedProducts: [] };
+    expect((await respuesta(putPost(asEditor(), 'bateria', { frontmatter: fmData, body: 'Texto.' }))).body.error).toBe('Ya hay un artículo con ese título: cámbialo un poco');
+  });
+
   it('artículo que ya no existe al abrirlo, guardarlo o borrarlo → 404 en llano; el log lleva la ruta', async () => {
     expect(await respuesta(getPost(asEditor(), 'no-existe'))).toEqual({ status: 404, body: { code: 'not_found', error: ARTICULO_NO_ENCONTRADO } });
     expect(logged()).toContain(blogPath('no-existe'));
@@ -157,7 +184,10 @@ describe('blog', () => {
     expect(r.status).toBe(502);
     expect(r.body.code).toBe('upstream');
     expect(r.body.error).toBe('El artículo /blog/roto tiene un problema y el panel no puede abrirlo; avisa al administrador');
-    expect(Array.isArray(r.body.details) && r.body.details.length).toBeTruthy();
+    // ADR-043: los motivos solo viajan para el administrador
+    expect(r.body.details).toBeUndefined();
+    const forAdmin = await respuesta(getPost(asAdmin(), 'roto'));
+    expect(Array.isArray(forAdmin.body.details) && forAdmin.body.details.length).toBeTruthy();
     expect(logged()).toContain(blogPath('roto'));
   });
 });

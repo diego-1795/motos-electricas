@@ -1,8 +1,8 @@
 import type { SettingsEntry, SettingsPatch, SettingsWriteResult } from '../../../../src/domain/admin';
 import { canPerform, commitMessage } from '../../../../src/domain/adminPolicy';
-import { applySettingsPatch, parseContactSettings } from '../../../../src/domain/contactSettings';
+import { applySettingsPatch, contactFieldErrors, parseContactSettings } from '../../../../src/domain/contactSettings';
 import { serializeJson } from './github';
-import type { HandlerContext } from './handlers';
+import { plainDetails, type HandlerContext } from './handlers';
 import { HttpError, badRequest, badVersion, conflict, forbidden, isPlainObject, notFound, upstream, validation } from './http';
 
 /**
@@ -35,7 +35,8 @@ export async function getSettings(ctx: HandlerContext): Promise<SettingsEntry> {
   const parsed = parseContactSettings(raw);
   if (!parsed.ok) {
     console.error(`[admin] ${SETTINGS_PATH} no pasa la validación:`, parsed.errors.join('; '));
-    throw upstream(BROKEN, parsed.errors);
+    // Los motivos solo para el administrador (ADR-043)
+    throw upstream(BROKEN, ctx.user.role === 'admin' ? parsed.errors : undefined);
   }
   return { data: parsed.value, sha: file.sha, path: file.path };
 }
@@ -48,7 +49,9 @@ export async function patchSettings(ctx: HandlerContext, body: unknown): Promise
   const current = await getSettings(ctx);
   if (body.sha !== current.sha) throw conflict(STALE);
   const r = applySettingsPatch(current.data, body as unknown as SettingsPatch, ctx.user.role);
-  if (!r.ok) throw r.forbidden ? forbidden(r.errors[0]) : validation('Revisa los datos de redes y WhatsApp', r.errors);
+  // ADR-043: al editor solo le llegan los motivos de un campo de la pestaña ("Facebook: pon el enlace…"); los de forma, en uno llano
+  const plain = r.ok ? [] : r.errors.filter((e) => Object.keys(contactFieldErrors([e])).length > 0);
+  if (!r.ok) throw r.forbidden ? forbidden(r.errors[0]) : validation('Revisa los datos de redes y WhatsApp', ctx.user.role === 'admin' ? r.errors : plainDetails(r.errors, plain));
   if (!r.changes.length) return { ...current, commit: null };
   const message = commitMessage('actualizar', 'redes y WhatsApp', ctx.user.username, { changes: r.changes }, 'settings');
   let written: Awaited<ReturnType<typeof ctx.store.write>>;

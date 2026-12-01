@@ -61,7 +61,8 @@ const CODE_BY_STATUS: Record<number, AdminErrorCode> = {
   404: 'not_found',
   409: 'conflict',
   422: 'validation',
-  500: 'config',
+  // 500 sin `code` en el cuerpo: fallo del servidor, no de configuración (solo es `config` si el cuerpo lo dice; ADR-043)
+  500: 'upstream',
   502: 'upstream',
 };
 

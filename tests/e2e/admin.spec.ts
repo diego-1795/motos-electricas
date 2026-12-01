@@ -614,6 +614,34 @@ test.describe('Panel de administración', () => {
     await expect(err).not.toContainText('GITHUB_TOKEN');
   });
 
+  test('un 500 sin código (cuerpo que no es JSON) no es de configuración: la pantalla de carga dice que el panel no respondió (ADR-043)', async ({ page }) => {
+    await page.route('**/api/admin/**', (route) => route.fulfill({ status: 500, contentType: 'text/html', body: '<html>Internal Server Error</html>' }));
+    await page.goto('/admin');
+    const err = page.locator('[data-admin-error="error"]');
+    await expect(err).toBeVisible();
+    await expect(err).toContainText('No se pudo cargar el panel');
+    await expect(err).toContainText('El panel no respondió. Inténtalo en unos minutos y, si sigue, avisa al administrador');
+    await expect(page.locator('[data-admin-error="config"]')).toHaveCount(0);
+  });
+
+  test('la caja "No se ha guardado:" del editor no enseña motivos técnicos de un 502; la del administrador sí (ADR-043)', async ({ page }) => {
+    const body: AdminError = { code: 'upstream', error: STORE_WRITE_FAILED, details: ['specs.rangeKm: Invalid input'] };
+    for (const role of ['editor', 'admin'] as const) {
+      await mockApi(page, { role, writeError: { status: 502, body } });
+      await openAdmin(page);
+      await page.locator('[data-admin-specs-open="aguila-test"]').click();
+      const dialog = page.getByRole('dialog');
+      // Solo las características: no abre "Revisa los textos"
+      await dialog.locator('[data-spec="features"]').fill('Pantalla LCD\nPuerto USB');
+      await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+      const errs = dialog.locator('[data-admin-specs-errors]');
+      await expect(errs).toContainText(STORE_WRITE_FAILED);
+      if (role === 'editor') await expect(errs).not.toContainText('Invalid input');
+      else await expect(errs).toContainText('specs.rangeKm: Invalid input');
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+
   test('sin acceso (403) muestra la pantalla "Sin acceso" con a quién pedirlo', async ({ page }) => {
     await page.route('**/api/admin/**', (route) => json(route, 403, { code: 'forbidden', error: 'Usuario sin rol' }));
     await page.goto('/admin');

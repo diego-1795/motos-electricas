@@ -1,12 +1,12 @@
 import type { BlogEntry, BlogFrontmatter, BlogList, BlogSummary, BlogWriteResult, DeleteResult } from '../../../../src/domain/admin';
 import { canPerform, commitMessage } from '../../../../src/domain/adminPolicy';
 import { FrontmatterError, parseFrontmatter, serializeFrontmatter } from '../../../../src/domain/frontmatter';
-import { blogSchema, parsePost } from '../../../../src/content/schemas';
+import { parsePost } from '../../../../src/content/schemas';
 import { plainBlogErrors } from '../../../../src/domain/blogRules';
 import type { ContentStore, ListedFile } from './github';
 import type { HandlerContext } from './handlers';
 import { DIRS, plainDetails } from './handlers';
-import { badRequest, badVersion, conflict, forbidden, isPlainObject, notFound, upstream, validation, type HttpError } from './http';
+import { HttpError, badRequest, badVersion, conflict, forbidden, isPlainObject, notFound, upstream, validation } from './http';
 
 /**
  * Handlers del blog (ADR-023): artículos Markdown de src/content/blog/<slug>.md, solo para el rol admin.
@@ -34,6 +34,7 @@ export function serializePost(frontmatter: BlogFrontmatter, body: string): strin
 }
 
 const slugOf = (f: ListedFile): string => f.name.replace(/\.md$/, '');
+const isAdmin = (ctx: Pick<HandlerContext, 'user'>): boolean => ctx.user.role === 'admin';
 
 function requireBlog(ctx: Pick<HandlerContext, 'user'>): void {
   if (!canPerform(ctx.user.role, 'blog')) throw forbidden('No tienes permiso para el blog');
@@ -48,14 +49,15 @@ function postNotFound(slug: string): HttpError {
   return notFound('No se ha encontrado este artículo: puede que lo hayan borrado. Recarga la página');
 }
 
-/**
- * Lee y valida un artículo del repositorio; un fichero que no pasa el esquema del build es un 502 (se corrige
- * por git). La tienda ve la dirección pública del artículo y el aviso en llano; la ruta y el motivo van al log.
- */
 /** Artículo guardado que el panel no puede abrir (ADR-043): su dirección pública dice cuál es, en una sola frase */
 const postBroken = (slug: string): string => `El artículo /blog/${slug} tiene un problema y el panel no puede abrirlo; avisa al administrador`;
 
-async function readPost(store: ContentStore, slug: string): Promise<BlogEntry> {
+/**
+ * Lee y valida un artículo del repositorio; un fichero que no pasa el esquema del build es un 502 (se corrige
+ * por git). La tienda ve la dirección pública del artículo y el aviso en llano; la ruta y el motivo van al log.
+ * Los motivos solo viajan en la respuesta para el administrador (`admin`, ADR-043).
+ */
+async function readPost(store: ContentStore, slug: string, admin: boolean): Promise<BlogEntry> {
   const path = blogPath(slug);
   const file = await store.read(path);
   if (!file) throw postNotFound(slug);
@@ -69,7 +71,7 @@ async function readPost(store: ContentStore, slug: string): Promise<BlogEntry> {
   const r = parsePost(slug, parsed.data, parsed.body);
   if (!r.ok) {
     console.error(`[admin] ${path} no pasa la validación del build (corrígelo por git):`, r.errors.join('; '));
-    throw upstream(postBroken(slug), r.errors);
+    throw upstream(postBroken(slug), admin ? r.errors : undefined);
   }
   return { slug, frontmatter: r.value.frontmatter, body: r.value.body, sha: file.sha, path };
 }
@@ -84,7 +86,7 @@ async function listPostFiles(store: ContentStore): Promise<ListedFile[]> {
 export async function listPosts(ctx: HandlerContext): Promise<BlogList> {
   requireBlog(ctx);
   const files = await listPostFiles(ctx.store);
-  const entries = await Promise.all(files.map((f) => readPost(ctx.store, slugOf(f))));
+  const entries = await Promise.all(files.map((f) => readPost(ctx.store, slugOf(f), isAdmin(ctx))));
   const posts: BlogSummary[] = entries.map((e) => ({
     slug: e.slug,
     title: e.frontmatter.title,
@@ -103,7 +105,7 @@ export async function listPosts(ctx: HandlerContext): Promise<BlogList> {
 
 export async function getPost(ctx: HandlerContext, slug: string): Promise<BlogEntry> {
   requireBlog(ctx);
-  return readPost(ctx.store, slug);
+  return readPost(ctx.store, slug, isAdmin(ctx));
 }
 
 /* ---------- Escritura ---------- */
@@ -115,7 +117,23 @@ function optionalReason(body: Record<string, unknown>): string | undefined {
 }
 
 /** 409 de un artículo (ADR-043): sin su dirección; el editor del panel lo cambia por su propio aviso */
-const staleSha = (_slug: string) => conflict('Otra persona cambió este artículo mientras tanto: recarga la página e inténtalo de nuevo');
+const staleSha = () => conflict('Otra persona cambió este artículo mientras tanto: recarga la página e inténtalo de nuevo');
+
+/** Dirección ya usada al crear (ADR-043): el editor no ve la dirección, que sale del título */
+const addressTaken = (ctx: Pick<HandlerContext, 'user'>, slug: string) =>
+  conflict(isAdmin(ctx) ? `Ya existe un artículo con la dirección /blog/${slug}: elige otra` : 'Ya hay un artículo con ese título: cámbialo un poco');
+
+/**
+ * Conflicto del almacén entre la comprobación y la escritura (otro guardado o la misma dirección creada a la vez):
+ * el aviso del artículo, no el del almacén, que lleva la ruta y el sha (al log). Como settings.ts.
+ */
+function storeConflict(e: unknown, onConflict: () => HttpError): unknown {
+  if (e instanceof HttpError && e.code === 'conflict') {
+    console.error('[admin] conflicto del almacén en el blog:', e.message);
+    return onConflict();
+  }
+  return e;
+}
 
 export async function putPost(ctx: HandlerContext, slug: string, body: unknown): Promise<BlogWriteResult> {
   requireBlog(ctx);
@@ -134,26 +152,28 @@ export async function putPost(ctx: HandlerContext, slug: string, body: unknown):
   const parsed = parsePost(slug, body.frontmatter, body.body, { productSlugs: products.filter((f) => f.name.endsWith('.json')).map((f) => f.name.replace(/\.json$/, '')) });
   if (!parsed.ok) {
     // ADR-043: el editor ve los motivos de blogRules en llano, el HTML no aceptado en un solo aviso y, si falla el esquema, DATA_PLAIN
-    const editor = (): string[] => {
-      if (!blogSchema.strict().safeParse(body.frontmatter).success) return plainDetails(parsed.errors, () => []);
-      return plainBlogErrors(parsed.errors, body.body as string);
-    };
-    throw validation('No se pudo guardar el artículo', ctx.user.role === 'admin' ? parsed.errors : editor());
+    const forEditor = parsed.stage === 'schema' ? plainDetails(parsed.errors, []) : plainBlogErrors(parsed.errors, body.body);
+    throw validation('No se pudo guardar el artículo', isAdmin(ctx) ? parsed.errors : forEditor);
   }
 
-  if (creating && existing) throw conflict(`Ya existe un artículo con la dirección /blog/${slug}: elige otra`);
+  if (creating && existing) throw addressTaken(ctx, slug);
   if (!creating && !existing) throw postNotFound(slug);
-  if (!creating && existing && existing.sha !== sha) throw staleSha(slug);
+  if (!creating && existing && existing.sha !== sha) throw staleSha();
 
   // ADR-026: el editor escribe artículos pero no toca la foto (ni ponerla, ni cambiarla, ni quitarla)
   if (!canPerform(ctx.user.role, 'blogImage')) {
-    const before = creating ? undefined : (await readPost(ctx.store, slug)).frontmatter.image;
+    const before = creating ? undefined : (await readPost(ctx.store, slug, false)).frontmatter.image;
     if (!sameImage(before, parsed.value.frontmatter.image)) throw forbidden('Las fotos del blog las pone el administrador: guarda el artículo sin cambiar la foto');
   }
 
   const content = serializePost(parsed.value.frontmatter, parsed.value.body);
   const message = commitMessage(creating ? 'crear' : 'actualizar', slug, ctx.user.username, { reason }, 'blog');
-  const written = await ctx.store.write(path, content, message, sha);
+  let written: Awaited<ReturnType<typeof ctx.store.write>>;
+  try {
+    written = await ctx.store.write(path, content, message, sha);
+  } catch (e) {
+    throw storeConflict(e, () => (creating ? addressTaken(ctx, slug) : staleSha()));
+  }
   return { slug, frontmatter: parsed.value.frontmatter, body: parsed.value.body, sha: written.sha, path, commit: written.commit };
 }
 
@@ -165,8 +185,12 @@ export async function deletePost(ctx: HandlerContext, slug: string, body: unknow
   const path = blogPath(slug);
   const existing = (await listPostFiles(ctx.store)).find((f) => f.path === path);
   if (!existing) throw postNotFound(slug);
-  if (existing.sha !== body.sha) throw staleSha(slug);
+  if (existing.sha !== body.sha) throw staleSha();
   // Nadie referencia a un artículo (es una hoja): no hay comprobación de referencias como en el catálogo.
-  const { commit } = await ctx.store.remove(path, commitMessage('borrar', slug, ctx.user.username, { reason }, 'blog'), body.sha);
-  return { path, commit };
+  try {
+    const { commit } = await ctx.store.remove(path, commitMessage('borrar', slug, ctx.user.username, { reason }, 'blog'), body.sha);
+    return { path, commit };
+  } catch (e) {
+    throw storeConflict(e, staleSha);
+  }
 }

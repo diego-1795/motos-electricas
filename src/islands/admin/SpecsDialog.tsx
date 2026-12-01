@@ -53,7 +53,7 @@ export default function SpecsDialog({ kind, slug, onClose }: Props) {
 
 /** Guardado de un PATCH parcial (lo reutiliza el diálogo Textos, ADR-040); `noChange` es el aviso si el servidor no tuvo nada que cambiar */
 export function useSave(kind: 'products' | 'repuestos', slug: string, onClose: () => void, noChange = 'Sin cambios: las especificaciones ya eran esas') {
-  const { api, applyWrite, handleError, latestSha, notify } = useAdmin();
+  const { api, applyWrite, handleError, errorLines, latestSha, notify } = useAdmin();
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [stale, setStale] = useState(false);
@@ -78,7 +78,7 @@ export function useSave(kind: 'products' | 'repuestos', slug: string, onClose: (
       if (err instanceof AdminApiError && err.status === 409) {
         setStale(true);
         setErrors([msg, STALE_EDITOR_MESSAGE]);
-      } else setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
+      } else setErrors(errorLines(err));
     } finally {
       setSaving(false);
     }

@@ -4,6 +4,7 @@ import type { AdminUser } from '../../src/domain/admin';
 import { parseContactSettings, phoneDisplay } from '../../src/domain/contactSettings';
 import { serializeJson } from '../../functions/api/admin/_lib/github';
 import { HttpError } from '../../functions/api/admin/_lib/http';
+import { DATA_PLAIN } from '../../functions/api/admin/_lib/handlers';
 import type { Env } from '../../functions/api/admin/_lib/env';
 import { SETTINGS_PATH, getSettings, patchSettings } from '../../functions/api/admin/_lib/settings';
 import { onRequestGet, onRequestPatch } from '../../functions/api/admin/settings';
@@ -195,6 +196,18 @@ describe('settings (ADR-041)', () => {
     expect(v.status).toBe(502);
     expect(v.message).toBe(BROKEN);
     expect(v.details).toEqual(['Número de WhatsApp: 51 seguido de un celular de 9 cifras que empieza por 9, sin espacios ni "+"']);
+  });
+
+  it('ADR-043: el editor no recibe motivos técnicos: los de forma van en uno llano y los del fichero guardado no viajan', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const shape = await fails(patchSettings({ store, user: editor }, { sha: 'sha-1', raro: 1 }));
+    expect(shape.details).toEqual([DATA_PLAIN]);
+    expect((await fails(patchSettings({ store, user: admin }, { sha: 'sha-1', raro: 1 }))).details).toEqual(['campo no permitido en PATCH: raro']);
+    const invalid = memoryStore({ [SETTINGS_PATH]: { ...contact, whatsappNumber: '123' } });
+    const v = await fails(getSettings({ store: invalid, user: editor }));
+    expect(v.message).toBe(BROKEN);
+    expect(v.details).toBeUndefined();
+    spy.mockRestore();
   });
 
   it('sin el fichero → 404', async () => {

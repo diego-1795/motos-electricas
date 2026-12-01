@@ -125,7 +125,7 @@ function fromForm(f: Form, entry: BlogEntry | undefined, draft: boolean): { fron
  * mismas reglas que el servidor (blogRules) se comprueban antes de enviar.
  */
 export default function BlogEditor({ entry, takenSlugs = [], onClose, onSaved }: Props) {
-  const { api, catalog, handleError, user } = useAdmin();
+  const { api, catalog, handleError, errorLines, user } = useAdmin();
   /** ADR-026: el editor escribe artículos, pero las fotos las pone el administrador */
   const canEditImage = user.role === 'admin';
   /** ADR-027: la dirección del artículo (slug) es un detalle técnico; el editor no la ve */
@@ -238,8 +238,8 @@ export default function BlogEditor({ entry, takenSlugs = [], onClose, onSaved }:
           setErrors([BLOG_CONFLICT_MESSAGE, STALE_EDITOR_MESSAGE]);
         } else setErrors([err.message]);
       } else {
-        const msg = handleError(err);
-        setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
+        handleError(err);
+        setErrors(errorLines(err));
       }
     } finally {
       setSaving(false);

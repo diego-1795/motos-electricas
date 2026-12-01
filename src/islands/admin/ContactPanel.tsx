@@ -48,7 +48,7 @@ const digitsOnly = (input: HTMLInputElement): string => {
 const copy = (s: ContactSettings): ContactSettings => ({ social: { ...s.social }, messages: { ...s.messages }, whatsappNumber: s.whatsappNumber });
 
 export default function ContactPanel() {
-  const { api, announce, notify, handleError, user } = useAdmin();
+  const { api, announce, notify, handleError, errorLines, user } = useAdmin();
   const isAdmin = user.role === 'admin';
   const uid = useId();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
@@ -150,8 +150,8 @@ export default function ContactPanel() {
         setErrors([STALE_SETTINGS]);
         await load(true);
       } else {
-        const msg = handleError(err);
-        setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
+        handleError(err);
+        setErrors(errorLines(err));
       }
     } finally {
       setSaving(false);
