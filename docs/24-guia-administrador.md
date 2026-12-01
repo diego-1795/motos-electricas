@@ -281,7 +281,7 @@ No hace falta esperar a que termine para seguir editando otras cosas; cada guard
 | "Sin acceso" | Tu usuario no está autorizado en el panel | Pedir al administrador que lo añada |
 | "La sesión ha caducado" | Pasó demasiado tiempo desde que entraste | Volver a entrar con tu usuario y contraseña |
 | "Importe no válido" | El precio tiene letras o un formato raro | Escribir solo números: `1250` o `1250.50` |
-| "La versión Premium no puede ser más barata que la Estándar" | Regla de la tienda | Cambiar primero la otra versión |
+| "La versión Premium … no puede ser más barata que la Estándar…" | Regla de la tienda (lo dice el panel al escribir el precio y, si otra persona cambió la Estándar a la vez, al guardar) | Cambiar primero la otra versión |
 | "Otra persona cambió esta ficha mientras tanto…" | Otra persona guardó la misma ficha antes que tú | Repetir tu cambio sobre la versión actual |
 | "Cierra esta ventana, ábrela de nuevo y repite tus cambios." | Lo mismo, dentro de una ventana de edición | Cancelar, abrir de nuevo y repetir |
 | "Otra persona cambió este artículo mientras lo editabas." | Otra persona guardó el mismo artículo antes que tú | Cerrar el artículo, abrirlo de nuevo y repetir |
