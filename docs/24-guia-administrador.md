@@ -2,24 +2,22 @@
 
 Esta guía explica, paso a paso, cómo usar el **panel de administración** de la web para cambiar precios, ocultar o mostrar productos, agregar productos nuevos, enlazar el manual y la ficha técnica en PDF, poner el video de YouTube, escribir o editar los artículos del blog y cambiar las redes sociales y los mensajes de WhatsApp. Está pensada para el equipo de la tienda (EG Motors): no hace falta saber de programación.
 
-Una regla importante desde el principio: **las fotos no se suben desde el panel**. Se envían a Diego, que las prepara y las coloca en la web; en el panel solo se escribe el nombre (ruta) de cada foto. La sección 6 lo explica con detalle.
+Una regla importante desde el principio: **las fotos no se suben desde el panel**. Se envían a Diego, que las prepara y las coloca en la web; después el administrador indica en el panel cuál es cada foto. La sección 6 lo explica con detalle.
 
-> **Sobre las capturas de pantalla.** El panel solo existe cuando la web está publicada en Cloudflare; por eso esta versión de la guía no lleva capturas. Donde pone *[Captura: …]* irá la imagen correspondiente cuando el panel esté en línea. Los nombres de botones y campos que aparecen entre comillas o en **negrita** son exactamente los que verás en pantalla.
+Los nombres de botones y campos que aparecen entre comillas o en **negrita** son exactamente los que verás en pantalla.
 
 ## 1. Entrar al panel
 
 El panel se llama **Administración de la web** (productos, repuestos y blog).
 
-1. Abre en el navegador `https://<dominio de la web>/admin` (guárdalo en favoritos: el enlace no aparece en la web pública).
+1. Abre en el navegador **raiden.com.pe/admin** (guárdalo en favoritos: el enlace no aparece en la web pública).
 2. Escribe tu **usuario** (`admin` o `william`, en minúsculas) y tu **contraseña** y pulsa **Entrar**.
 3. **La primera vez** entrarás con la contraseña temporal que te dio Diego. El panel te pedirá elegir una nueva antes de seguir: escribe la temporal en "Contraseña actual", y tu contraseña nueva dos veces. Debe tener al menos 10 caracteres (una frase con espacios vale) y no puede ser tu usuario ni una secuencia tipo `1234567890`. Solo tú la conocerás.
 4. Ya dentro, arriba verás "Conectado como <tu usuario> · Administrador" (o "· Editor"), los botones **Cambiar contraseña** y **Cerrar sesión**, y las pestañas del panel. La sesión dura 12 horas; después vuelve a pedirte la contraseña.
 
-*[Captura: pantalla de inicio de sesión]* · *[Captura: panel abierto con las pestañas Productos, Promociones, Repuestos, Blog y Redes y WhatsApp]*
-
 - **Cambiar la contraseña cuando quieras:** botón **Cambiar contraseña** (arriba). Al cambiarla se cierran las demás sesiones que tuvieras abiertas en otros dispositivos.
 - **Si la olvidas (editor):** pide al administrador una contraseña temporal nueva. Él la genera en la sección **Accesos** del panel con **Restablecer contraseña** junto a tu usuario; la temporal se ve una sola vez y al entrar con ella tendrás que elegir otra. Tus sesiones abiertas se cierran.
-- **Si la olvida el administrador:** no hay correo de recuperación (el panel no guarda emails). Diego genera una temporal nueva con `npm run admin:password -- admin`, sustituye la entrada `admin:…` en la variable `ADMIN_INITIAL_PASSWORDS` de Cloudflare Pages y vuelve a desplegar; desde ese momento solo vale la temporal nueva.
+- **Si la olvida el administrador:** no hay correo de recuperación (el panel no guarda emails). Diego genera una contraseña temporal nueva; desde ese momento solo vale esa. (El procedimiento técnico está en la guía de despliegue.)
 - Si te equivocas 5 veces seguidas, el acceso de tu cuenta queda bloqueado 15 minutos.
 - Si ves **"Sin acceso"**: tu usuario y contraseña son correctos pero ese usuario no está autorizado en el panel. Pide al administrador que lo añada.
 
@@ -41,7 +39,7 @@ En la esquina superior derecha del panel hay un enlace **Ayuda** que abre esta g
 | Agregar o borrar productos y repuestos | Sí | No |
 | Escribir, editar o borrar artículos del blog | Sí | Sí, salvo la foto del artículo (la pone el administrador) |
 | Subir el PDF del manual o de la ficha técnica | Sí | No |
-| Subir fotos | Nadie desde el panel: se envían a Diego, que las coloca por git (sección 6) | — |
+| Subir fotos | Nadie desde el panel: se envían a Diego, que las coloca en la web (sección 6) | — |
 | Cambiar su propia contraseña | Sí | Sí |
 
 El editor no ve los botones de las acciones que no puede hacer, ni los datos técnicos del panel (sección Accesos, direcciones internas); y aunque intentara una acción no permitida, el servidor la rechaza.
@@ -58,8 +56,6 @@ Reglas que el panel aplica solo:
 - El importe debe ser mayor que 0.
 - La versión **Premium nunca puede ser más barata que la Estándar**. Si quieres bajar la Premium por debajo de la Estándar actual, baja primero la Estándar.
 - Si escribes el mismo precio que ya había, el panel dice "Sin cambios" y no publica nada.
-
-*[Captura: fila de un producto con los campos de precio Estándar y Premium y el botón Guardar]*
 
 ## 4. Ocultar o mostrar un producto o repuesto (administrador y editor)
 
@@ -94,7 +90,7 @@ Si la ficha está en "Bajo pedido" o "Próximamente", con 0 unidades se mantiene
 
 Cada moto tiene un botón **Textos**, también las de la pestaña Promociones. Desde ahí cambias lo que se lee en su página y en Google:
 
-- subtítulo, claim y descripción;
+- subtítulo, eslogan y descripción;
 - la descripción corta de cada versión;
 - los **puntos destacados**, uno por línea;
 - los bloques de **Tecnología** y las **preguntas frecuentes** de esa moto. **Añadir** crea uno nuevo, las flechas los ordenan y **Quitar** los borra;
@@ -107,7 +103,7 @@ Pulsa **Guardar textos**. Si falta algo obligatorio o un texto es demasiado larg
 Al guardar, el panel busca el valor antiguo en los textos y en las características de esa moto, por ejemplo "800 W" o "S/ 2,700". Si lo encuentra, antes de guardar te enseña **Revisa los textos**: una lista de frases con el cambio resaltado, cada una con su casilla marcada. Tienes tres opciones:
 
 - **Guardar con los textos marcados**: guarda el dato y las frases marcadas. Desmarca antes las que no quieras cambiar.
-- **Guardar solo el dato**: si prefieres repasar los textos tú en **Textos**.
+- **Guardar sin cambiar los textos**: guarda solo el dato, si prefieres repasar los textos tú en **Textos**.
 - **Volver**: regresa sin guardar, con lo que habías escrito.
 
 El dato y los textos se publican de una vez.
@@ -121,8 +117,8 @@ En la pestaña **Redes y WhatsApp**:
 - **Redes sociales:** el enlace completo de TikTok, Instagram, Facebook y YouTube (empieza por `https://`). **Abrir** te lleva al perfil para comprobarlo. Si dejas una vacía, desaparece de la web.
 - **Mensajes de WhatsApp:** el texto con el que se abre WhatsApp en cada caso: **Asesoría general**, **Consulta de un modelo**, **Pedido: saludo**, **Pedido: cierre** y **Soporte técnico**. Debajo de cada uno ves dónde se usa, cuántos caracteres lleva (máximo 500) y, en **Así llega**, cómo lo recibirá la tienda. El cliente puede cambiar el texto antes de enviarlo.
   - En **Consulta de un modelo** deja `{modelo}` tal cual, una sola vez: se cambia solo por el nombre y la versión de la moto. En los demás mensajes no se usa.
-  - **Sin emojis** (ni símbolos como ® o ™): en WhatsApp Web se ven como «�» y el panel no deja guardarlos. El aviso te dice cuál quitar.
-- **Número de WhatsApp (solo administrador):** a ese número llegan todos los pedidos y consultas de la web. Para cambiarlo, escríbelo (51 y las 9 cifras del móvil, sin espacios) y repítelo en **Repite el número nuevo**. Debajo ves cómo quedará en la web ("En la web se ve como +51 …"). Pulsa **Probar enlace** antes de guardar: abre WhatsApp con ese número para comprobar que es el correcto. El editor ve el número, pero no puede cambiarlo; también puede usar **Probar enlace**.
+  - **Sin emojis** (ni símbolos como ® o ™): algunos clientes no los ven bien y el panel no deja guardarlos. El aviso te dice cuál quitar.
+- **Número de WhatsApp (solo administrador):** a ese número llegan todos los pedidos y consultas de la web. Para cambiarlo, escríbelo (51 y las 9 cifras del celular, sin espacios) y repítelo en **Repite el número nuevo**. Debajo ves cómo quedará en la web ("En la web se ve como +51 …"). Pulsa **Probar enlace** antes de guardar: abre WhatsApp con ese número para comprobar que es el correcto. El editor ve el número, pero no puede cambiarlo; también puede usar **Probar enlace**.
 
 Pulsa **Guardar redes y WhatsApp**. Solo se guarda lo que cambiaste, y la web se actualiza en unos minutos. Si otra persona guardó esta pestaña mientras editabas, el panel carga lo actual y te pide repetir tus cambios.
 
@@ -134,7 +130,7 @@ Un producto nuevo se crea **copiando uno parecido** y cambiando lo que haga falt
 2. En el diálogo, elige la "Plantilla (ficha parecida)", escribe el "Slug nuevo" y el "Nombre", y pulsa **Continuar al editor**.
    - El *slug* es el nombre que irá en la dirección web: `/bicimotos/storm-x2`. Solo minúsculas, números y guiones, sin espacios ni tildes (ejemplo: `storm-x2`). Después de guardar no se puede cambiar.
 3. Se abre "Nuevo producto: <nombre>" con todos los datos copiados. Revisa:
-   - **Subtítulo**, **Claim**, **Descripción**, **Categoría** (bicimotos, trimotos o promociones), **Orden en Recomendados**, **Fecha de publicación**.
+   - **Subtítulo**, **Eslogan**, **Descripción**, **Categoría** (bicimotos, trimotos o promociones), **Orden en Recomendados**, **Fecha de publicación**.
    - **Versiones (variantes)**: nombre, versión (Estándar/Premium), **Precio (soles)**, **Disponibilidad**, SKU. Marca una como "Versión por defecto" (normalmente la Estándar).
    - **Colores**: id, nombre y color hex; debajo de cada color, "Añadir foto del color … (por ruta)" si ese color tiene su propia foto (ver sección 6).
    - **Fotos del producto**: las rutas de las fotos de la galería, heredadas del modelo copiado. **Cámbialas** por las del producto nuevo (sección 6): si dejas las del modelo copiado, la ficha nueva mostrará las fotos del otro modelo.
@@ -143,30 +139,36 @@ Un producto nuevo se crea **copiando uno parecido** y cambiando lo que haga falt
 4. Marca **Oculto (no aparece en la web)** si las fotos todavía no están en la web (sección 6): así el producto queda guardado sin verse y sin romper nada; cuando Diego confirme que las fotos están, desmarca "Oculto" (o usa el interruptor **Oculto** de la lista).
 5. Escribe un "Motivo (opcional)" y pulsa **Guardar**. Si algo falta o está mal, el panel lo lista bajo "No se ha guardado:" y no publica nada hasta corregirlo.
 
-*[Captura: diálogo "Nuevo producto" con plantilla, slug y nombre]* · *[Captura: editor de ficha completo]*
-
 Para **editar** un producto existente: botón **Editar ficha** en su fila; es el mismo formulario. Para **borrar**: botón **Borrar**, escribe el slug para confirmar y pulsa **Borrar**. Si otro producto o repuesto lo referencia, el panel se niega y te dice cuál: ocúltalo o quita antes la referencia.
 
 ## 6. Fotos: cómo se envían y quién las sube
 
-El panel **no sube fotos** (ni de productos, ni de repuestos, ni del blog). El motivo: todas las imágenes de la web se guardan en un formato comprimido (webp) y con un nombre fijo, y eso lo hace Diego con sus herramientas antes de colocarlas en la web por git.
+El panel **no sube fotos** (ni de productos, ni de repuestos, ni del blog): las coloca Diego en la web.
 
-El flujo es siempre el mismo:
+### Tú: envía las fotos
 
-1. **Envía las fotos a Diego** por el canal habitual (WhatsApp, correo o carpeta compartida), con la mejor calidad que tengas (JPG o PNG, fondo limpio, al menos 1600 px de ancho). Indica para qué son: qué modelo y qué color, o qué artículo del blog.
-2. Diego las convierte a webp y las coloca en la web con un nombre fijo:
-   - Producto: `~/assets/products/<slug>-<color>.webp` (por ejemplo `~/assets/products/storm-x2-negro.webp`).
-   - Artículo del blog: `~/assets/blog/<slug-del-artículo>.webp`.
-   Te confirmará el nombre exacto y el **ancho y alto en píxeles** de cada una.
-3. **En el panel escribes esa ruta** en el campo correspondiente:
-   - Producto → bloque **Fotos del producto**: cada foto tiene "Ruta de la foto (webp en src/assets)", "Texto alternativo" (qué se ve: "Storm X2 en color negro"), "Ancho (px)" y "Alto (px)". **Añadir foto (por ruta)** agrega otra; **Quitar foto** la retira (siempre debe quedar al menos una).
-   - Producto, por color → en el bloque **Colores**, "Añadir foto del color … (por ruta)": la foto que se muestra al elegir ese color en la ficha. Los mismos cuatro campos.
-   - Artículo → bloque **Foto del artículo (opcional)**: "Añadir foto (por ruta)" y los mismos campos.
-4. Pulsa **Guardar**.
+1. **Envía las fotos a Diego** por el canal habitual (WhatsApp, correo o carpeta compartida), con la mejor calidad que tengas (JPG o PNG, fondo limpio, al menos 1600 px de ancho).
+2. Indica para qué son: qué modelo y qué color, o qué artículo del blog.
+3. Diego te avisará cuando estén puestas.
 
-Reglas que el panel comprueba: la ruta debe empezar por `~/assets/` (o por `/` o `https://` si es un enlace externo); el texto alternativo es obligatorio; ancho y alto deben ser números mayores que 0. Lo que el panel **no puede** comprobar es que la foto exista ya en la web: si guardas una ruta de una foto que Diego aún no ha colocado, la publicación falla y la web se queda con la versión anterior (el aviso dirá "No se ha podido publicar"). Por eso, **mientras no existan las fotos, guarda el producto como Oculto** y muéstralo cuando Diego confirme que están; en el blog, deja el artículo sin foto hasta entonces (es opcional).
+Mientras tanto, si es un producto nuevo, déjalo como **Oculto**; si es un artículo, puedes publicarlo sin foto y añadirla después (es opcional).
 
-*[Captura: bloque "Fotos del producto" con una foto y sus cuatro campos]*
+### Para el administrador
+
+Diego convierte cada foto a webp y la coloca con un nombre fijo:
+
+- Producto: `~/assets/products/<slug>-<color>.webp` (por ejemplo `~/assets/products/storm-x2-negro.webp`).
+- Artículo del blog: `~/assets/blog/<slug-del-artículo>.webp`.
+
+Después se escribe esa ruta en el panel, con el **ancho y alto en píxeles** de cada foto:
+
+- Producto → bloque **Fotos del producto**: cada foto tiene "Ruta de la foto (webp en src/assets)", "Texto alternativo" (qué se ve: "Storm X2 en color negro"), "Ancho (px)" y "Alto (px)". **Añadir foto (por ruta)** agrega otra; **Quitar foto** la retira (siempre debe quedar al menos una).
+- Producto, por color → en el bloque **Colores**, "Añadir foto del color … (por ruta)": la foto que se muestra al elegir ese color en la ficha. Los mismos cuatro campos.
+- Artículo → bloque **Foto del artículo (opcional)**: "Añadir foto (por ruta)" y los mismos campos.
+
+Pulsa **Guardar**.
+
+Reglas que el panel comprueba: la ruta debe empezar por `~/assets/` (o por `/` o `https://` si es un enlace externo); el texto alternativo es obligatorio; ancho y alto deben ser números mayores que 0. Lo que el panel **no puede** comprobar es que la foto exista ya en la web: si guardas una ruta de una foto que aún no está colocada, la publicación falla y la web se queda como estaba (el aviso dirá "No se ha podido publicar"). Por eso, **mientras no existan las fotos, guarda el producto como Oculto** y muéstralo cuando estén; en el blog, deja el artículo sin foto hasta entonces.
 
 ## 7. Enlazar o subir el manual de uso y la ficha técnica (PDF) (solo administrador)
 
@@ -189,8 +191,6 @@ Tienes dos formas de poner el PDF:
 Cuando el manual tiene enlace, la pestaña **Manual de uso** de la ficha pública muestra el botón "Descargar manual (PDF)". Si el campo está vacío, muestra "Disponible próximamente" y un botón para pedirlo por WhatsApp.
 
 Si subes otra vez un PDF con el mismo nombre (mismo producto y mismo tipo), sustituye al anterior.
-
-*[Captura: bloque "Manual, ficha técnica y video" con el botón Subir PDF]*
 
 ## 8. Poner el video de YouTube (solo administrador)
 
@@ -225,19 +225,16 @@ La pestaña **Blog** muestra la lista de artículos con su título, categoría, 
      - **Tabla**: inserta una tabla de 3×3 con la primera fila de títulos. Con el cursor dentro aparece una segunda barra: **+ Fila**, **+ Columna**, **− Fila**, **− Columna**, **Fila de títulos** y **Quitar tabla**. Tab pasa a la celda siguiente.
      - **Cita**: un texto destacado en cursiva con una línea a la izquierda.
      - **Aviso**: una caja de color con el título *Consejo* (azul) o *Importante* (ámbar) sobre el párrafo donde está el cursor. *Aviso: ninguno* la quita.
-     - **Vídeo**: pega el enlace de YouTube (`https://www.youtube.com/watch?v=…` o `https://youtu.be/…`). En la web se ve un botón **Ver el vídeo** y el reproductor se carga al pulsarlo.
+     - **Video**: pega el enlace de YouTube (`https://www.youtube.com/watch?v=…` o `https://youtu.be/…`). En la web se ve un botón **Ver el vídeo** y el reproductor se carga al pulsarlo.
      - **Línea**: una línea separadora.
      - **Deshacer** y **Rehacer** (también Ctrl+Z y Ctrl+Shift+Z).
      - **Pegar desde Word o Google Docs**: escribe donde quieras, copia y pega. Se conservan títulos, listas (también las numeradas de Word), negritas, cursivas, tablas y enlaces. Los colores y tipos de letra de Word no se pegan (la web usa los suyos) y las imágenes tampoco: si el artículo necesita una foto, envíasela al administrador.
      - Debajo del editor se ven las palabras y los minutos de lectura (se calculan solos).
-     - Los artículos antiguos se abren igual en el editor, ya con su formato; al guardarlos pasan al formato nuevo sin que cambie cómo se ven.
 3. Pulsa **Guardar cambios**. Aparece el aviso de publicación; en unos 3 minutos el artículo actualizado está en la web. Si quieres retirarlo de la web sin borrarlo, pulsa **Pasar a borrador**.
 
-**No se pierde lo escrito:** mientras escribes, el panel guarda una copia en este navegador. Si cierras el editor sin guardar, recargas la página o se cierra la sesión, al volver a abrir ese artículo (o **Nuevo artículo**) aparece "Tienes un texto sin guardar…" con **Recuperar** y **Descartar**. La copia solo está en ese navegador y ese ordenador, y se borra al guardar.
+**No se pierde lo escrito:** mientras escribes, el panel guarda una copia en este navegador. Si cierras el editor sin guardar, recargas la página o se cierra la sesión, al volver a abrir ese artículo (o **Nuevo artículo**) aparece "Tienes un texto sin guardar…" con **Recuperar** y **Descartar**. La copia solo está en ese navegador y esa computadora, y se borra al guardar.
 
 Reglas que el panel comprueba antes de guardar: título, descripción y autor no pueden estar vacíos; la fecha debe ser válida; el texto no puede estar vacío; y el blog no debe mencionar euros (€, EUR), "carnet" ni "IVA" (en el Perú: S/, licencia, IGV).
-
-*[Captura: editor de artículo con los campos y el cuadro de texto Markdown]*
 
 **Vista previa:** el botón **Vista previa** (abajo, junto a los de guardar) muestra la página completa tal como se verá en la web: categoría, título, resumen, fecha, minutos de lectura, autor, el texto con su formato y los modelos relacionados. La foto no se puede mostrar antes de publicar: aparece un recuadro en su sitio con su texto alternativo (las fotos las pone el administrador). **Volver a editar** regresa al formulario sin perder nada; la vista previa no guarda nada.
 
@@ -271,8 +268,8 @@ Como en los productos, la foto **no se sube desde el panel** (sección 6): se la
 Cada vez que pulsas **Guardar**, **Publicar artículo**, **Subir PDF** o **Borrar**:
 
 1. El panel envía el cambio al servidor, que lo revisa (campos obligatorios, precios, enlaces seguros, etc.). Si algo está mal, lo verás en rojo y **no se publica nada**.
-2. Si está bien, el cambio se guarda en el **historial de la web (GitHub)** con tu usuario, qué cambiaste y el motivo que escribiste. Nada se pierde: siempre se puede volver atrás.
-3. Automáticamente se **reconstruye y publica la web**. Arriba del panel aparece el aviso **"Publicando… los cambios tardan unos 3 minutos en verse en la web"** con un contador (o "En cola" → "Preparando la web" → "Publicado" cuando el estado real está conectado).
+2. Si está bien, el cambio queda en el **historial de la web** con tu usuario, qué cambiaste y el motivo que escribiste. Nada se pierde: siempre se puede volver atrás.
+3. Automáticamente se **publica la web**. Arriba del panel aparece el aviso **"Publicando… los cambios tardan unos 3 minutos en verse en la web"** con un contador (o "En cola" → "Preparando la web" → "Publicado", cuando el panel puede seguir la publicación).
 4. Pasados esos minutos, recarga la página pública para ver el cambio. Si en 10 minutos no se ve, avisa a Diego.
 
 No hace falta esperar a que termine para seguir editando otras cosas; cada guardado es una publicación.
@@ -284,22 +281,28 @@ No hace falta esperar a que termine para seguir editando otras cosas; cada guard
 | "Sin acceso" | Tu usuario no está autorizado en el panel | Pedir al administrador que lo añada |
 | "La sesión ha caducado" | Pasó demasiado tiempo desde que entraste | Volver a entrar con tu usuario y contraseña |
 | "Importe no válido" | El precio tiene letras o un formato raro | Escribir solo números: `1250` o `1250.50` |
-| "La versión Premium no puede ser más barata que la Estándar" | Regla de la tienda | Cambiar primero la otra versión |
-| "Alguien modificó esta ficha; se ha recargado" | Otra persona guardó la misma ficha antes que tú | Repetir tu cambio sobre los datos recargados |
-| "Cierra el editor y vuelve a abrirlo…" | Lo mismo, dentro del editor | Cancelar, abrir de nuevo y repetir |
+| "La versión Premium … no puede ser más barata que la Estándar…" | Regla de la tienda (lo dice el panel al escribir el precio y, si otra persona cambió la Estándar a la vez, al guardar) | Cambiar primero la otra versión |
+| "Otra persona cambió esta ficha mientras tanto…" | Otra persona guardó la misma ficha antes que tú | Repetir tu cambio sobre la versión actual |
+| "Cierra esta ventana, ábrela de nuevo y repite tus cambios." | Lo mismo, dentro de una ventana de edición | Cancelar, abrir de nuevo y repetir |
+| "Otra persona cambió este artículo mientras lo editabas." | Otra persona guardó el mismo artículo antes que tú | Cerrar el artículo, abrirlo de nuevo y repetir |
 | "Alguien guardó las redes o los mensajes mientras editabas…" | Otra persona guardó la pestaña Redes y WhatsApp antes que tú | Repetir tu cambio sobre lo que se ha cargado (sección 4e) |
-| "… quita «…», en WhatsApp Web los emojis y algunos símbolos se ven como «�»" | Un mensaje de WhatsApp lleva un emoji o un símbolo | Quitar el carácter que indica y volver a guardar |
+| "… quita «…» porque algunos clientes no lo verían bien" | Un mensaje de WhatsApp lleva un emoji o un símbolo | Quitar el carácter que indica y volver a guardar |
 | "Los dos números no coinciden…" | El número de WhatsApp y su repetición son distintos (administrador) | Escribir el mismo número en los dos campos |
 | "No se ha guardado:" seguido de una lista | Faltan datos o hay un valor incorrecto | Corregir lo que indica cada línea |
-| "Ruta de destino no permitida" / "el fichero no es un PDF" | El archivo no es un PDF | Elegir un PDF real |
+| "Con más de 32 km/h hace falta licencia…" | En Especificaciones, la moto está "Sin licencia" y su velocidad pasa de 32 km/h | Cambiar la licencia o la velocidad |
+| "Parte del texto tiene un formato que la web no acepta…" | En un artículo hay algo pegado de otra página que la web no admite | Borrar lo último que pegaste y pegarlo sin formato |
+| "Hay un dato que la web no acepta; avisa al administrador" | El servidor encontró un dato que el panel no sabe explicar | Avisar a Diego |
+| "El archivo no es un PDF" | El archivo elegido no es un PDF | Elegir un PDF real |
 | "El PDF pesa … el máximo es 10 MB" | Archivo demasiado grande | Comprimir el PDF (por ejemplo con "Guardar como tamaño reducido") |
 | "foto 1: la ruta debe empezar por ~/assets/…" | La ruta de la foto está mal escrita | Copiar la ruta exacta que dio Diego (sección 6) |
 | "La ruta de la foto debe ser ~/assets/blog/<nombre>.webp" | La foto del artículo apunta fuera de la carpeta del blog (administrador) | Usar `~/assets/blog/<dirección>.webp` |
 | "Las fotos del blog las pone el administrador…" | Con el usuario de editor se intentó cambiar la foto de un artículo | Enviar la foto al administrador |
-| "No se pudo guardar ahora mismo: reintenta en unos minutos" | Problema temporal del servicio | Esperar unos minutos y repetir |
-| "Error de configuración del panel" / "El panel no está disponible" | Falta una configuración en el servidor | Avisar a Diego |
-| "No se ha podido publicar" | La web no pudo reconstruirse; sigue la versión anterior | Avisar a Diego; normalmente es una foto referenciada que no existe |
+| "No se han podido guardar los cambios ahora mismo…" / "No se han podido cargar los datos ahora mismo…" | Problema temporal del servicio | Esperar unos minutos y repetir; si sigue, avisar a Diego |
+| "No hay conexión. Revisa tu internet y vuelve a intentarlo." | Tu computadora o celular perdió la conexión | Revisar el internet y repetir |
+| "El panel no respondió…" | El panel tardó o falló al contestar | Esperar unos minutos y repetir; si sigue, avisar a Diego |
+| "Falta parte de la configuración del panel…" / "El panel no está disponible" | Falta una configuración del panel | Avisar a Diego |
+| "No se ha podido publicar" | La web no se pudo actualizar y sigue como estaba | Avisar a Diego; normalmente es una foto que todavía no está colocada |
 
 ## 12. Cosas que siguen haciéndose fuera del panel
 
-Todas las fotos (productos, repuestos y blog: sección 6), las preguntas frecuentes, las reseñas, las categorías y los textos de la portada se cambian por git (los hace Diego). Pídeselos por el canal habitual.
+Todas las fotos (productos, repuestos y blog: sección 6), las preguntas frecuentes, las reseñas, las categorías y los textos de la portada los cambia Diego. Pídeselos por el canal habitual.

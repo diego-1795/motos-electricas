@@ -63,7 +63,7 @@ const PREMIUM_RULE = 'La versión Premium no puede ser más barata que la Están
  * estado (interruptor Oculto) y acciones de administrador. En móvil cada fila se apila como tarjeta.
  */
 export default function CatalogTable({ kind, entries, total, admin, onEdit, onDelete, onSpecs, onTexts }: Props) {
-  const { api, applyWrite, handleError, latestEntry, latestSha, whenReloaded } = useAdmin();
+  const { api, applyWrite, handleError, errorLines, latestEntry, latestSha, whenReloaded } = useAdmin();
   // Escrituras sobre la misma ficha en serie: la segunda (p. ej. "Guardar" precio y acto seguido "Oculto")
   // espera a la primera y usa el sha que esta devolvió; sin esto el servidor respondería 409 a un cambio propio.
   const queues = useRef(new Map<string, Promise<void>>());
@@ -178,7 +178,7 @@ export default function CatalogTable({ kind, entries, total, admin, onEdit, onDe
       // Cerrado durante el guardado: el aviso ya está en la región de alertas y la celda conserva el precio escrito
       if (!isOpen()) return r.done('back');
       const stale = err instanceof AdminApiError && err.status === 409;
-      const errors = stale ? [msg, STALE_REVIEW_MESSAGE] : err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg];
+      const errors = stale ? [msg, STALE_REVIEW_MESSAGE] : errorLines(err);
       setReview((cur) => (cur?.id === r.id ? { ...cur, saving: false, errors, stale } : cur));
     }
   };

@@ -78,7 +78,7 @@ describe('parseContactSettings', () => {
     expect(errorsOf({ ...ok(), social: { ...ok().social, tiktok: null } })).toHaveLength(1);
     expect(errorsOf({ ...ok(), social: { ...ok().social, x: '' } })).toEqual(['red desconocida: x']);
   });
-  it('número: 51 + móvil de 9 cifras que empieza por 9', () => {
+  it('número: 51 + celular de 9 cifras que empieza por 9', () => {
     for (const n of ['51800000000', '5190000000', '+51900000000', '34900000000', ' 51900000000', 51900000000]) expect(errorsOf({ ...ok(), whatsappNumber: n }), String(n)).toHaveLength(1);
   });
   it('mensajes: obligatorios, máximo 500, sin emojis y {modelo} una vez en la consulta', () => {
@@ -86,15 +86,16 @@ describe('parseContactSettings', () => {
     expect(errorsOf({ ...ok(), messages: { ...m, general: '  ' } })).toEqual(['Asesoría general: es obligatorio']);
     expect(errorsOf({ ...ok(), messages: { ...m, support: 'x'.repeat(501) } })).toEqual(['Soporte técnico: máximo 500 caracteres']);
     expect(errorsOf({ ...ok(), messages: { ...m, support: 'x'.repeat(500) } })).toEqual([]);
-    expect(errorsOf({ ...ok(), messages: { ...m, general: 'Hola 👋' } })).toEqual(['Asesoría general: quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»']);
+    expect(errorsOf({ ...ok(), messages: { ...m, general: 'Hola 👋' } })).toEqual(['Asesoría general: quita «👋» porque algunos clientes no lo verían bien']);
     expect(errorsOf({ ...ok(), messages: { ...m, inquiry: 'Hola' } })).toEqual(['Consulta de un modelo: tiene que llevar {modelo} una vez']);
     expect(errorsOf({ ...ok(), messages: { ...m, inquiry: '{modelo} y {modelo}' } })).toHaveLength(1);
   });
   // ☀ y no ★: ★ (U+2605) cuenta como pictográfico en el ICU de Node 24 pero no en el de Node 22 (CI); ☀ en los dos
   it('emojis: el error nombra los caracteres que fallan (también ®, ™ o ©), sin repetir y enteros', () => {
     const m = ok().messages;
-    const tail = ', en WhatsApp Web los emojis y algunos símbolos se ven como «�»';
-    expect(errorsOf({ ...ok(), messages: { ...m, general: 'Hola, somos RAIDEN®' } })).toEqual([`Asesoría general: quita «®»${tail}`]);
+    // ADR-043: "lo" con un carácter, "los" con varios; sin "WhatsApp Web" ni «�»
+    const tail = ' porque algunos clientes no los verían bien';
+    expect(errorsOf({ ...ok(), messages: { ...m, general: 'Hola, somos RAIDEN®' } })).toEqual(['Asesoría general: quita «®» porque algunos clientes no lo verían bien']);
     expect(errorsOf({ ...ok(), messages: { ...m, general: 'RAIDEN™ © 2026 ® ™' } })).toEqual([`Asesoría general: quita «™», «©» y «®»${tail}`]);
     expect(errorsOf({ ...ok(), messages: { ...m, support: 'Perú \u{1F1F5}\u{1F1EA} 👋\u{1F3FB}' } })).toEqual([`Soporte técnico: quita «\u{1F1F5}\u{1F1EA}» y «👋\u{1F3FB}»${tail}`]);
     expect(errorsOf({ ...ok(), messages: { ...m, general: 'a☀ b♥ c© d® e™ f👋 g🔋' } })).toEqual([`Asesoría general: quita «☀», «♥», «©», «®» y «™»${tail}`]);
@@ -293,10 +294,10 @@ describe('formulario de la pestaña Redes y WhatsApp', () => {
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.fields['social.facebook']).toBe('pon el enlace completo del perfil (https://www.facebook.com/…)');
-    expect(r.fields['messages.general']).toBe('quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»');
+    expect(r.fields['messages.general']).toBe('quita «👋» porque algunos clientes no lo verían bien');
     // La etiqueta "Pedido: saludo" lleva dos puntos: se corta por la etiqueta, no por el primer ":"
     expect(r.fields['messages.orderGreeting']).toBe('es obligatorio');
-    expect(r.fields.whatsappNumber).toMatch(/^51 seguido de un móvil de 9 cifras/);
+    expect(r.fields.whatsappNumber).toMatch(/^51 seguido de un celular de 9 cifras/);
     expect(r.fields.whatsappNumberRepeat).toBeUndefined();
     expect(r.errors).toHaveLength(4);
     expect(r.errors[0]).toMatch(/^Facebook: /);

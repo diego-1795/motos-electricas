@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { formatMoney, parseSoles, pen } from '../../src/domain/money';
-import { AdminApiClient, AdminApiError, SESSION_EXPIRED_MESSAGE } from '../../src/services/admin/AdminApiClient';
-import { centsToInput, safeHttpUrl } from '../../src/islands/admin/context';
+import { AdminApiClient, AdminApiError, NO_CONNECTION_MESSAGE, NO_RESPONSE_MESSAGE, SESSION_EXPIRED_MESSAGE } from '../../src/services/admin/AdminApiClient';
+import { centsToInput, errorLines, GENERIC_ERROR, plainMessage, safeHttpUrl } from '../../src/islands/admin/context';
 import { LOCAL_USER_HEADER } from '../../src/domain/admin';
 
 /** Entrada de precios del panel de administración (ADR-018): soles escritos a mano → céntimos. */
@@ -177,8 +177,9 @@ describe('AdminApiClient', () => {
 
     const { api: api2 } = client(() => new Response('["no", "es", "objeto"]', { status: 500 }));
     const err2 = await fails(api2.catalog());
-    expect(err2.code).toBe('config');
-    expect(err2.message).toBe('Error 500 del servidor');
+    // ADR-043: un 500 sin `code` es un fallo del servidor, no de configuración
+    expect(err2.code).toBe('upstream');
+    expect(err2.message).toBe(NO_RESPONSE_MESSAGE);
 
     const { api: api3 } = client(() => new Response('<html>error</html>', { status: 503 }));
     const err3 = await fails(api3.deploy());
@@ -186,12 +187,12 @@ describe('AdminApiClient', () => {
     expect(err3.status).toBe(503);
   });
 
-  it('un 401 sin cuerpo tiene mensaje propio', async () => {
+  it('un 401 sin cuerpo se trata como sesión caducada (ADR-043)', async () => {
     const { api } = client(() => new Response('', { status: 401 }));
     const err = await fails(api.me());
     expect(err.status).toBe(401);
     expect(err.code).toBe('unauthorized');
-    expect(err.message).toBe('Sin sesión: inicia sesión');
+    expect(err.message).toBe(SESSION_EXPIRED_MESSAGE);
   });
 
   it('una redirección (un perímetro externo mandando a su login) se trata como sesión caducada (401)', async () => {
@@ -210,7 +211,7 @@ describe('AdminApiClient', () => {
     const { api } = client(() => new Response('<!doctype html><title>Login</title>', { status: 200, headers: { 'content-type': 'text/html' } }));
     const err = await fails(api.me());
     expect(err.code).toBe('upstream');
-    expect(err.message).toMatch(/no es JSON/);
+    expect(err.message).toBe(NO_RESPONSE_MESSAGE);
   });
 
   it('un fallo de red se convierte en upstream con estado 0', async () => {
@@ -220,6 +221,31 @@ describe('AdminApiClient', () => {
     const err = await fails(api.me());
     expect(err.status).toBe(0);
     expect(err.code).toBe('upstream');
-    expect(err.message).toContain('Failed to fetch');
+    // En llano (ADR-043): el mensaje del navegador va a la consola, no a la pantalla
+    expect(err.message).toBe(NO_CONNECTION_MESSAGE);
+    expect(err.message).toBe('No hay conexión. Revisa tu internet y vuelve a intentarlo.');
+    expect(err.message).not.toMatch(/Failed to fetch|servidor/);
+  });
+});
+
+describe('errorLines y plainMessage (ADR-043): la misma regla en handleError y en las cajas de los editores', () => {
+  it('validación y conflicto: aviso y motivos para los dos roles; el resto, motivos solo para el administrador', () => {
+    const v = new AdminApiError(422, 'validation', 'No se pudo guardar Águila', ['Subtítulo: es obligatorio']);
+    expect(errorLines(v, false)).toEqual(['No se pudo guardar Águila', 'Subtítulo: es obligatorio']);
+    const c = new AdminApiError(409, 'conflict', 'No se puede borrar', ['producto x']);
+    expect(errorLines(c, false)).toEqual(['No se puede borrar', 'producto x']);
+    const u = new AdminApiError(502, 'upstream', 'El artículo /blog/x tiene un problema…', ['category: Invalid option']);
+    expect(errorLines(u, false)).toEqual(['El artículo /blog/x tiene un problema…']);
+    expect(errorLines(u, true)).toEqual(['El artículo /blog/x tiene un problema…', 'category: Invalid option']);
+  });
+
+  it('un Error propio es llano; uno del navegador o de programación da el aviso genérico y va a la consola', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(plainMessage(new Error('La ficha ya no está en el catálogo; recarga la página'))).toBe('La ficha ya no está en el catálogo; recarga la página');
+    expect(plainMessage(new TypeError("Cannot read properties of undefined (reading 'x')"))).toBe(GENERIC_ERROR);
+    expect(errorLines('raro', true)).toEqual([GENERIC_ERROR]);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(GENERIC_ERROR).toBe('Algo salió mal. Vuelve a intentarlo.');
   });
 });

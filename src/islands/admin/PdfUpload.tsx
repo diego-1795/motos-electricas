@@ -23,7 +23,7 @@ export default function PdfUpload({ slug, suffix, onUploaded }: Props) {
   const pick = async (e: Event) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return setStage({ kind: 'error', message: 'Elige un fichero PDF' });
+    if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return setStage({ kind: 'error', message: 'Elige un archivo PDF' });
     if (file.size > MAX_PDF_BYTES) return setStage({ kind: 'error', message: `El PDF pesa ${formatBytes(file.size)}; el máximo es 10 MB (comprímelo antes)` });
     setStage({ kind: 'uploading', name: file.name });
     try {

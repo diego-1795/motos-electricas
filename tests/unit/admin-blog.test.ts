@@ -3,7 +3,8 @@ import type { AdminUser, BlogFrontmatter } from '../../src/domain/admin';
 import { canPerform } from '../../src/domain/adminPolicy';
 import { parseFrontmatter } from '../../src/domain/frontmatter';
 import { BLOG_DIR, blogPath, deletePost, getPost, listPosts, putPost, serializePost } from '../../functions/api/admin/_lib/blog';
-import { DIRS } from '../../functions/api/admin/_lib/handlers';
+import { DATA_PLAIN, DIRS } from '../../functions/api/admin/_lib/handlers';
+import { BLOG_HTML_PLAIN } from '../../src/domain/blogRules';
 import { HttpError } from '../../functions/api/admin/_lib/http';
 import type { Env } from '../../functions/api/admin/_lib/env';
 import { onRequestGet as listRoute } from '../../functions/api/admin/blog/index';
@@ -182,6 +183,30 @@ describe('PUT', () => {
     const err2 = await fails(putPost(asAdmin(), 'nuevo', { frontmatter: fm({ relatedProducts: ['no-existe'] }), body: 'Precio en €' }));
     expect(err2.details).toEqual(['El modelo relacionado no-existe ya no está en el catálogo', 'Habla de España o del euro (€, EUR, carnet, IVA): para Perú usa S/, IGV y licencia']);
     expect(store.writes).toHaveLength(0);
+  });
+
+  it('ADR-043: al editor, un solo aviso por el HTML pegado y uno por el esquema; el administrador ve el detalle', async () => {
+    const html = fm({ format: 'html', relatedProducts: [] });
+    const pasted = '<p style="color:red">Hola</p>\n\n<p onclick="x()">Adiós</p>';
+    const asEd = await fails(putPost(asEditor(), 'nuevo', { frontmatter: html, body: pasted }));
+    expect(asEd).toMatchObject({ status: 422, code: 'validation', message: 'No se pudo guardar el artículo' });
+    expect(asEd.details).toEqual([BLOG_HTML_PLAIN]);
+    const asAd = await fails(putPost(asAdmin(), 'nuevo', { frontmatter: html, body: pasted }));
+    expect(asAd.details?.join(' ')).toMatch(/style/);
+    expect(asAd.details?.join(' ')).toMatch(/onclick/);
+    // Los motivos de las reglas, en llano, también los ve el editor
+    const euro = await fails(putPost(asEditor(), 'nuevo', { frontmatter: html, body: '<p>Cuesta 300 €</p>' }));
+    expect(euro.details).toEqual(['Habla de España o del euro (€, EUR, carnet, IVA): para Perú usa S/, IGV y licencia']);
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const schema = await fails(putPost(asEditor(), 'nuevo', { frontmatter: { ...html, category: 'otra' }, body: '<p>Hola</p>' }));
+    spy.mockRestore();
+    expect(schema.details).toEqual([DATA_PLAIN]);
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it('ADR-043: el 409 de un artículo no lleva su dirección', async () => {
+    const err = await fails(putPost(asEditor(), 'como-cuidar-la-bateria', { sha: 'viejo', frontmatter: fm(), body: 'x' }));
+    expect(err.message).toBe('Otra persona cambió este artículo mientras tanto: recarga la página e inténtalo de nuevo');
   });
 
   it('cuerpo mal formado → 400', async () => {

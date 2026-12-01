@@ -48,7 +48,7 @@ const digitsOnly = (input: HTMLInputElement): string => {
 const copy = (s: ContactSettings): ContactSettings => ({ social: { ...s.social }, messages: { ...s.messages }, whatsappNumber: s.whatsappNumber });
 
 export default function ContactPanel() {
-  const { api, announce, notify, handleError, user } = useAdmin();
+  const { api, announce, notify, handleError, errorLines, user } = useAdmin();
   const isAdmin = user.role === 'admin';
   const uid = useId();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
@@ -116,11 +116,12 @@ export default function ContactPanel() {
 
   const idOf = (k: string) => `${uid}-${k.replace(/\W/g, '-')}`;
   const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(' ') || undefined;
+  // Bajo el campo el error va sin la etiqueta y con mayúscula inicial: "Quita «👋» porque…" (ADR-043)
   const errorText = (k: ContactField) => {
     const e = fieldError(k);
     return e ? (
       <span class="adm-error" id={`${idOf(k)}-e`} data-contact-error={k}>
-        {e}
+        {e.charAt(0).toUpperCase() + e.slice(1)}
       </span>
     ) : null;
   };
@@ -149,8 +150,8 @@ export default function ContactPanel() {
         setErrors([STALE_SETTINGS]);
         await load(true);
       } else {
-        const msg = handleError(err);
-        setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
+        handleError(err);
+        setErrors(errorLines(err));
       }
     } finally {
       setSaving(false);
@@ -212,7 +213,7 @@ export default function ContactPanel() {
 
       {fieldset(
         'Mensajes de WhatsApp',
-        'El texto con el que se abre WhatsApp al pulsar cada botón; el cliente puede cambiarlo antes de enviarlo. Sin emojis: en WhatsApp Web se ven como «�».',
+        'El texto con el que se abre WhatsApp al pulsar cada botón; el cliente puede cambiarlo antes de enviarlo. Sin emojis: algunos clientes no los ven bien.',
         MESSAGE_KEYS.map((k) => {
           const key: ContactField = `messages.${k}`;
           const { label, where } = MESSAGE_LABEL[k];
@@ -263,7 +264,7 @@ export default function ContactPanel() {
             <>
               <div class="adm-text-field">
                 <label class="field" for={idOf('whatsappNumber')}>
-                  <span class="label">Número (51 y las 9 cifras del móvil, sin espacios)</span>
+                  <span class="label">Número (51 y las 9 cifras del celular, sin espacios)</span>
                   <input
                     id={idOf('whatsappNumber')}
                     class="input"

@@ -171,16 +171,17 @@ function fromForm(f: Form): { product: Product } | { errors: string[] } {
     ...(c.extra as Partial<ProductColor>),
   }));
   const featured = Number(f.featured);
-  if (!Number.isFinite(featured)) errors.push('featured debe ser un número');
-  for (const [k, v] of [
-    ['name', f.name],
-    ['subtitle', f.subtitle],
-    ['claim', f.claim],
-    ['description', f.description],
-    ['brand', f.brand],
-    ['publishedAt', f.publishedAt],
+  if (!Number.isFinite(featured)) errors.push('Orden en Recomendados: tiene que ser un número');
+  // Con la etiqueta que se ve en el formulario, no con la clave del JSON (ADR-043)
+  for (const [label, v] of [
+    ['Nombre', f.name],
+    ['Subtítulo', f.subtitle],
+    ['Eslogan', f.claim],
+    ['Descripción', f.description],
+    ['Marca', f.brand],
+    ['Fecha de publicación', f.publishedAt],
   ] as const)
-    if (!v.trim()) errors.push(`${k} es obligatorio`);
+    if (!v.trim()) errors.push(`${label}: es obligatorio`);
   const manualUrl = f.manualUrl.trim();
   const datasheetUrl = f.datasheetUrl.trim();
   if (manualUrl && !DOC_URL_RE.test(manualUrl)) errors.push('Manual de uso (PDF): la URL debe empezar por / (p. ej. /docs/golden-eagle-manual.pdf) o https://');
@@ -221,7 +222,7 @@ function fromForm(f: Form): { product: Product } | { errors: string[] } {
 
 /** Editor de ficha completa de producto (solo admin): campos principales + JSON avanzado. */
 export default function ProductEditor({ entry, draft, onClose }: Props) {
-  const { api, catalog, applyWrite, handleError } = useAdmin();
+  const { api, catalog, applyWrite, handleError, errorLines } = useAdmin();
   const creating = !entry;
   const source = entry?.data ?? draft;
   if (!source) return null;
@@ -271,7 +272,7 @@ export default function ProductEditor({ entry, draft, onClose }: Props) {
         setStale(true);
         setErrors([msg, STALE_EDITOR_MESSAGE]);
       } else {
-        setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
+        setErrors(errorLines(err));
       }
     } finally {
       setSaving(false);
@@ -302,7 +303,7 @@ export default function ProductEditor({ entry, draft, onClose }: Props) {
             <input class="input" value={form.subtitle} onInput={(e) => set('subtitle', (e.target as HTMLInputElement).value)} />
           </label>
           <label class="field">
-            <span class="label">Claim</span>
+            <span class="label">Eslogan</span>
             <input class="input" value={form.claim} onInput={(e) => set('claim', (e.target as HTMLInputElement).value)} />
           </label>
           <label class="field">
@@ -502,7 +503,7 @@ export default function ProductEditor({ entry, draft, onClose }: Props) {
           <legend class="label">Manual, ficha técnica y video</legend>
           <p class="hint">
             Los PDF se guardan en <code>public/docs/</code> y se enlazan como <code>/docs/&lt;slug&gt;-manual.pdf</code> o <code>-ficha.pdf</code>; "Subir PDF" lo hace solo (un commit por
-            fichero). Sin URL, la pestaña de la ficha muestra "Disponible próximamente".
+            archivo). Sin URL, la pestaña de la ficha muestra "Disponible próximamente".
           </p>
           <div class="adm-form__grid">
             <div class="adm-url-row adm-form__full">

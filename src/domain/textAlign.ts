@@ -212,7 +212,7 @@ function fields(doc: TextDoc, variantNames: Record<string, string>): { id: strin
   const t = doc.texts;
   return [
     { id: 'subtitle', label: 'Subtítulo', value: t.subtitle },
-    { id: 'claim', label: 'Claim', value: t.claim },
+    { id: 'claim', label: 'Eslogan', value: t.claim },
     { id: 'description', label: 'Descripción', value: t.description },
     ...Object.entries(t.variantDescriptions).map(([id, value]) => ({ id: `variantDescriptions.${id}`, label: `Descripción corta de ${variantNames[id] ?? id}`, value })),
     ...t.highlights.map((value, i) => ({ id: `highlights.${i}`, label: `Destacado ${i + 1}`, value })),

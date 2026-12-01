@@ -18,7 +18,7 @@ const route =
   (action: (ctx: HandlerContext, slug: string, body: unknown) => Promise<unknown>, withBody: boolean): SlugFunction =>
   (context) =>
     respond(async () => {
-      if (!canPerform(context.data.user.role, 'blog')) throw forbidden('Solo el administrador puede gestionar el blog');
+      if (!canPerform(context.data.user.role, 'blog')) throw forbidden('No tienes permiso para el blog');
       const slug = assertSlug(context.params.slug);
       const body = withBody ? await readJsonBody(context.request) : undefined;
       return action({ store: githubStore(context.env), user: context.data.user }, slug, body);

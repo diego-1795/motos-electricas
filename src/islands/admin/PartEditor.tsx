@@ -66,8 +66,8 @@ function fromForm(f: Form): { part: Part } | { errors: string[] } {
   for (const k of Object.keys(adv)) if (MAIN_KEYS.has(k)) errors.push(`JSON avanzado: el campo "${k}" se edita en el formulario, quítalo del JSON`);
   const cents = parseSoles(f.price);
   if (cents === null) errors.push(`precio no válido ("${f.price}")`);
-  if (!f.name.trim()) errors.push('name es obligatorio');
-  if (!f.description.trim()) errors.push('description es obligatorio');
+  if (!f.name.trim()) errors.push('Nombre: es obligatorio');
+  if (!f.description.trim()) errors.push('Descripción: es obligatorio');
   if (errors.length) return { errors };
 
   const out: Record<string, unknown> = {
@@ -91,7 +91,7 @@ function fromForm(f: Form): { part: Part } | { errors: string[] } {
 
 /** Editor de ficha de repuesto (solo admin). */
 export default function PartEditor({ entry, draft, onClose }: Props) {
-  const { api, catalog, applyWrite, handleError } = useAdmin();
+  const { api, catalog, applyWrite, handleError, errorLines } = useAdmin();
   const creating = !entry;
   const source = entry?.data ?? draft;
   if (!source) return null;
@@ -135,7 +135,7 @@ export default function PartEditor({ entry, draft, onClose }: Props) {
         setStale(true);
         setErrors([msg, STALE_EDITOR_MESSAGE]);
       } else {
-        setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
+        setErrors(errorLines(err));
       }
     } finally {
       setSaving(false);

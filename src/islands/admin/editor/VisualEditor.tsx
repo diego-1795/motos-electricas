@@ -117,7 +117,7 @@ export default function VisualEditor({ id, label, value, onChange, describedBy }
     if (!ed || panel?.kind !== 'link') return;
     const href = normalizeHref(panel.href);
     if (!href || !isSafeBlogHref(href)) {
-      setPanel({ ...panel, error: 'Escribe una dirección que empiece por https://, por / (una página de la tienda, p. ej. /repuestos) o por mailto:' });
+      setPanel({ ...panel, error: 'Escribe una dirección completa (https://…) o una página de la tienda (p. ej. /repuestos)' });
       return;
     }
     const { empty } = ed.state.selection;
@@ -213,7 +213,7 @@ export default function VisualEditor({ id, label, value, onChange, describedBy }
             else if (ed.isActive('callout')) c.updateAttributes('callout', { kind: v }).run();
             else c.wrapIn('callout', { kind: v }).run();
           })}
-          {btn('video', 'Vídeo', 'Insertar vídeo de YouTube', () => setPanel({ kind: 'video', url: '', error: '' }))}
+          {btn('video', 'Video', 'Insertar video de YouTube', () => setPanel({ kind: 'video', url: '', error: '' }))}
           {btn('hr', 'Línea', 'Línea separadora', run((e) => e.chain().focus().setHorizontalRule().run()))}
         </div>
         <div class="adm-ve__group">
@@ -277,9 +277,9 @@ export default function VisualEditor({ id, label, value, onChange, describedBy }
       )}
 
       {panel?.kind === 'video' && (
-        <div class="adm-ve__panel" role="group" aria-label="Vídeo de YouTube" data-ve-panel="video">
+        <div class="adm-ve__panel" role="group" aria-label="Video de YouTube" data-ve-panel="video">
           <label class="field">
-            <span class="label">Enlace del vídeo de YouTube</span>
+            <span class="label">Enlace del video de YouTube</span>
             <input
               class="input"
               value={panel.url}
@@ -293,7 +293,7 @@ export default function VisualEditor({ id, label, value, onChange, describedBy }
           </label>
           <div class="adm-ve__panel-actions">
             <button type="button" class="btn btn--primary btn--sm" onClick={applyVideo}>
-              Insertar vídeo
+              Insertar video
             </button>
             <button type="button" class="btn btn--ghost btn--sm" onClick={() => setPanel(null)}>
               Cancelar

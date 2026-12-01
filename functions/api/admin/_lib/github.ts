@@ -1,6 +1,6 @@
 import type { CommitInfo } from '../../../../src/domain/admin';
 import { branchOf, repoOf, type Env } from './env';
-import { HttpError, TechnicalError, configError } from './http';
+import { TechnicalError, configError } from './http';
 
 /**
  * Almacén de contenido sobre la Contents API de GitHub (ADR-018). La interfaz `ContentStore`
@@ -31,9 +31,12 @@ export interface ContentStore {
   remove(path: string, message: string, sha: string): Promise<{ commit: CommitInfo }>;
 }
 
-export class ConflictError extends HttpError {
-  constructor(message: string, details?: string[]) {
-    super('conflict', message, details);
+/** Conflicto del almacén (otro guardado se adelantó): en llano para la tienda (ADR-043); `message`, con la ruta y el sha, va al log */
+export const STORE_CONFLICT = 'Otra persona cambió estos datos mientras tanto: recarga la página e inténtalo de nuevo';
+
+export class ConflictError extends TechnicalError {
+  constructor(message: string) {
+    super('conflict', message, STORE_CONFLICT);
     this.name = 'ConflictError';
   }
 }

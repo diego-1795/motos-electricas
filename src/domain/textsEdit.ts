@@ -142,7 +142,7 @@ export function textsErrors(t: ProductTexts, variantNames: Record<string, string
     else if (s.length > max) e.push(`${label}: máximo ${max} caracteres`);
   };
   req(t.subtitle, 'Subtítulo', L.subtitle);
-  req(t.claim, 'Claim', L.claim);
+  req(t.claim, 'Eslogan', L.claim);
   req(t.description, 'Descripción', L.description, true);
   for (const [id, d] of Object.entries(t.variantDescriptions)) opt(d, `Descripción corta de ${variantNames[id] ?? id}`, L.variantDescription);
   // Destacados: uno por línea del cuadro "Puntos destacados"; el error dice la línea que se ve (las vacías cuentan)
@@ -174,7 +174,7 @@ export function textsChanges(before: Product, after: Product): string[] {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const out: string[] = [];
   if (before.subtitle !== after.subtitle) out.push('subtítulo');
-  if (before.claim !== after.claim) out.push('claim');
+  if (before.claim !== after.claim) out.push('eslogan');
   if (before.description !== after.description) out.push('descripción');
   for (const v of after.variants) {
     const b = before.variants.find((x) => x.id === v.id);

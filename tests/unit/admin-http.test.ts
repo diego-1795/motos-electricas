@@ -111,7 +111,7 @@ describe('json / errorResponse', () => {
     expect(res2.status).toBe(500);
     expect(res2.headers.get('Cache-Control')).toBe('no-store');
     const body = await res2.text();
-    expect(body).toBe('{"code":"upstream","error":"Error interno del panel"}');
+    expect(body).toBe('{"code":"upstream","error":"Algo falló en el panel; inténtalo de nuevo y, si sigue, avisa al administrador"}');
     expect(body).not.toContain('ghp_token');
     expect(body).not.toMatch(/\bat\b.*\.ts/); // sin stack
     const res3 = errorResponse('texto suelto');

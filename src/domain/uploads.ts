@@ -49,9 +49,9 @@ export function sniffKind(bytes: Uint8Array): UploadKind | null {
 /** Comprueba bytes contra el destino: tipo real = extensión y tamaño dentro del tope. Devuelve errores legibles. */
 export function uploadErrors(target: UploadTarget, bytes: Uint8Array): string[] {
   const errs: string[] = [];
-  if (sniffKind(bytes) !== target.kind) errs.push('el fichero no es un PDF (cabecera %PDF- ausente)');
+  if (sniffKind(bytes) !== target.kind) errs.push('El archivo no es un PDF');
   const max = MAX_UPLOAD_BYTES[target.kind];
-  if (bytes.length === 0) errs.push('el fichero está vacío');
-  if (bytes.length > max) errs.push(`el fichero pesa ${(bytes.length / 1024 / 1024).toFixed(1)} MB y el máximo es ${max / 1024 / 1024} MB`);
+  if (bytes.length === 0) errs.push('El archivo está vacío');
+  if (bytes.length > max) errs.push(`El archivo pesa ${(bytes.length / 1024 / 1024).toFixed(1)} MB y el máximo es ${max / 1024 / 1024} MB`);
   return errs;
 }

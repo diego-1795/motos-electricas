@@ -32,7 +32,7 @@ const singular: Record<DeleteKind, string> = { products: kindLabel.products.sing
  * (un artículo borrado se recupera del historial).
  */
 export default function ConfirmDelete({ kind, entry, onClose, onDeleted }: Props) {
-  const { api, applyDelete, handleError, reload } = useAdmin();
+  const { api, applyDelete, handleError, errorLines, reload } = useAdmin();
   const [typed, setTyped] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string[]>([]);
@@ -60,10 +60,11 @@ export default function ConfirmDelete({ kind, entry, onClose, onDeleted }: Props
     } catch (err) {
       // 409 aquí puede ser referencia desde otra ficha (related/compatibleWith/accessories), no solo sha: se muestra tal cual.
       if (err instanceof AdminApiError && err.status === 409) {
-        setError([err.message, ...err.details]);
+        setError(errorLines(err));
         if (kind !== 'blog') void reload();
       } else {
-        setError([handleError(err)]);
+        handleError(err);
+        setError(errorLines(err));
       }
     } finally {
       setBusy(false);
@@ -79,8 +80,8 @@ export default function ConfirmDelete({ kind, entry, onClose, onDeleted }: Props
           </p>
         ) : (
           <p>
-            Se eliminará el JSON <code>{entry.path}</code> del repositorio. Las fotos quedan en <code>src/assets</code> y el historial de git permite recuperarlo. Si otra ficha la
-            referencia, el servidor rechazará el borrado.
+            Se borrará «{entry.name}» de la web. Las fotos no se borran y se puede recuperar desde el historial. Si otra ficha lo enlaza, el panel no dejará
+            borrarlo.
           </p>
         )}
         {!isBlog && (

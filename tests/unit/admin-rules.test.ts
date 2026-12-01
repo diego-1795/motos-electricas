@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isValidSlug, partRules, productRules } from '../../src/domain/catalogRules';
+import { isValidSlug, licenseErrors, partRules, productRules } from '../../src/domain/catalogRules';
 import { parsePart, parseProduct } from '../../src/content/schemas';
 import { makePart, makeProduct, premiumVariant, variant } from './fixtures';
 
@@ -39,7 +39,11 @@ describe('catalogRules', () => {
     expect(productRules(badBattery).some((e) => e.includes('capacityKwh'))).toBe(true);
     const fast = makeProduct({ variants: [variant({ isDefault: true })] });
     fast.specs = { ...fast.specs, topSpeedKmh: 45 };
-    expect(productRules(fast).some((e) => e.includes('sin licencia'))).toBe(true);
+    expect(productRules(fast)).toContain('Con más de 32 km/h hace falta licencia: cambia la licencia o la velocidad');
+    // La misma regla la usa el diálogo de Especificaciones antes de enviar (ADR-043)
+    expect(licenseErrors(fast.specs)).toEqual(['Con más de 32 km/h hace falta licencia: cambia la licencia o la velocidad']);
+    expect(licenseErrors({ license: 'sin-licencia', topSpeedKmh: 32 })).toEqual([]);
+    expect(licenseErrors({ license: 'B-I', topSpeedKmh: 45 })).toEqual([]);
     expect(productRules(makeProduct({ category: 'repuestos', variants: [variant({ isDefault: true })] }))).toContain('un producto no puede tener la categoría "repuestos"');
     const refs = productRules(makeProduct({ slug: 'a', related: ['a', 'zz'], accessories: ['no-existe'], variants: [variant({ isDefault: true })] }), { productSlugs: ['a', 'b'], partSlugs: ['motor-350w'] });
     expect(refs).toContain('related no puede incluir el propio producto');

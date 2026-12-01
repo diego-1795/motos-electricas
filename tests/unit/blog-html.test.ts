@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blogHtmlToText, validateBlogHtml, youtubeWatchUrl } from '../../src/domain/blogHtml';
 import { markdownToHtml } from '../../src/domain/markdownLite';
-import { blogRules } from '../../src/domain/blogRules';
+import { BLOG_HTML_PLAIN, blogRules, plainBlogErrors } from '../../src/domain/blogRules';
 
 /** Formato HTML del editor visual del blog (ADR-031): lista blanca estricta y forma fija. */
 
@@ -69,6 +69,14 @@ describe('blogRules con format: html', () => {
     expect(blogRules('t', { ...fm, draft: true }, '<p></p>')).toEqual([]);
     expect(blogRules('t', fm, '<p onclick="x">Hola</p>').join(' ')).toMatch(/onclick/);
     expect(blogRules('t', fm, '<p>Cuesta 300 €</p>').join(' ')).toMatch(/España o del euro/);
+  });
+
+  it('plainBlogErrors (ADR-043): para el editor, los motivos del HTML se resumen en un solo aviso en su sitio', () => {
+    const body = '<p style="x">Cuesta 300 €</p>\n\n<p onclick="y">Hola</p>';
+    const errs = blogRules('t', fm, body);
+    expect(errs.length).toBeGreaterThan(2);
+    expect(plainBlogErrors(errs, body)).toEqual([BLOG_HTML_PLAIN, 'Habla de España o del euro (€, EUR, carnet, IVA): para Perú usa S/, IGV y licencia']);
+    expect(plainBlogErrors(['El título es obligatorio'], '<p>Hola</p>')).toEqual(['El título es obligatorio']);
   });
 });
 

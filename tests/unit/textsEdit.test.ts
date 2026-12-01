@@ -89,7 +89,7 @@ describe('textsEdit (ADR-040)', () => {
 
   it('rechaza caracteres de control e invisibles de dirección', () => {
     const p = makeProduct();
-    expect(textsErrors({ ...textsOf(p), subtitle: 'Bici\u0000', claim: 'Hola\u202E' }, names(p))).toEqual(['Subtítulo: tiene caracteres no permitidos', 'Claim: tiene caracteres no permitidos']);
+    expect(textsErrors({ ...textsOf(p), subtitle: 'Bici\u0000', claim: 'Hola\u202E' }, names(p))).toEqual(['Subtítulo: tiene caracteres no permitidos', 'Eslogan: tiene caracteres no permitidos']);
     expect(textsErrors({ ...textsOf(p), description: 'Línea\tcon tabulador\ny salto' }, names(p))).toEqual([]);
   });
 

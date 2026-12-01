@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { AdminCatalog, AdminKind, AdminUser, CatalogEntry, CommitInfo, DeleteResult, WriteResult } from '../../domain/admin';
 import type { Part, Product } from '../../domain/types';
 import { adminApi, AdminApiError, SESSION_EXPIRED_MESSAGE } from '../../services/admin/AdminApiClient';
-import { AdminContext, CONFLICT_MESSAGE, findEntry, isPromo, kindLabel, normalize, roleLabel, type AdminCtx, type AdminTab, type Tone } from './context';
+import { AdminContext, CONFLICT_MESSAGE, GENERIC_ERROR, errorLines, findEntry, plainMessage, isPromo, kindLabel, normalize, roleLabel, type AdminCtx, type AdminTab, type Tone } from './context';
 import CatalogTable from './CatalogTable';
 import DeployBanner from './DeployBanner';
 import AccessPanel from './AccessPanel';
@@ -49,7 +49,7 @@ const tabTitle: Record<AdminTab, string> = { products: kindLabel.products.plural
 export default function AdminApp() {
   const api = adminApi;
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
-  /** Solo el administrador ve detalles técnicos en los avisos de error */
+  /** Solo el administrador ve los motivos técnicos que acompañan a un aviso de error (ADR-043) */
   const technicalRef = useRef(false);
   technicalRef.current = phase.kind === 'ready' && phase.user.role === 'admin';
   const [tab, setTab] = useState<AdminTab>('products');
@@ -80,7 +80,7 @@ export default function AdminApp() {
         if (e instanceof AdminApiError && e.status === 401) setPhase({ kind: 'login', notice: SESSION_EXPIRED_MESSAGE });
         else if (e instanceof AdminApiError && e.status === 403) setPhase({ kind: 'denied', status: 403, message: e.message });
         else if (e instanceof AdminApiError && e.code === 'config') setPhase({ kind: 'error', message: e.message, config: true });
-        else setPhase({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+        else setPhase({ kind: 'error', message: plainMessage(e) });
       }
     },
     [api],
@@ -97,7 +97,7 @@ export default function AdminApp() {
       if (e instanceof AdminApiError && e.status === 401) setPhase({ kind: 'login', notice: e.message === SESSION_EXPIRED_MESSAGE ? e.message : undefined });
       else if (e instanceof AdminApiError && e.status === 403) setPhase({ kind: 'denied', status: 403, message: e.message });
       else if (e instanceof AdminApiError && e.code === 'config') setPhase({ kind: 'error', message: e.message, config: true });
-      else setPhase({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+      else setPhase({ kind: 'error', message: plainMessage(e) });
     }
   }, [api, enter]);
 
@@ -132,7 +132,7 @@ export default function AdminApp() {
         setPhase({ kind: 'login', notice: SESSION_EXPIRED_MESSAGE });
         return;
       }
-      notify(`No se pudo recargar el catálogo: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      notify(`No se pudo recargar el catálogo: ${plainMessage(e)}`, 'error');
     }
   }, [api, notify]);
 
@@ -162,14 +162,10 @@ export default function AdminApp() {
           void reload();
           return CONFLICT_MESSAGE;
         }
-        // El editor ve un aviso llano; el detalle técnico (GitHub, variables…) solo lo ve el administrador
-        const prefix = err.code === 'config' ? 'Error de configuración del panel: avisa al administrador' : err.code === 'upstream' ? 'No se pudo guardar ahora mismo: reintenta en unos minutos' : '';
-        const detail = err.details.length ? `${err.message}: ${err.details.join('; ')}` : err.message;
-        const text = prefix ? (technicalRef.current ? `${prefix}. Detalle: ${detail}` : `${prefix}.`) : detail;
-        notify(text, 'error');
-        return text;
       }
-      const text = err instanceof Error ? err.message : 'Error inesperado';
+      // El aviso del servidor ya viene en llano (ADR-042) y se muestra tal cual, con la regla de errorLines (ADR-043)
+      const [head = GENERIC_ERROR, ...details] = errorLines(err, technicalRef.current);
+      const text = details.length ? `${head}: ${details.join('; ')}` : head;
       notify(text, 'error');
       return text;
     },
@@ -205,6 +201,7 @@ export default function AdminApp() {
   const applyDelete = useCallback(
     (kind: AdminKind, slug: string, result: DeleteResult) => {
       const current = catalogRef.current;
+      const name = (current && findEntry(current, kind, slug)?.data.name) || slug;
       if (current) {
         const catalog: AdminCatalog =
           kind === 'products'
@@ -214,7 +211,7 @@ export default function AdminApp() {
         setPhase((p) => (p.kind === 'ready' ? { ...p, catalog } : p));
       }
       setCommit((c) => ({ info: result.commit, seq: (c?.seq ?? 0) + 1 }));
-      notify(`Borrado: ${slug}. Publicando los cambios…`);
+      notify(`Borrado: ${name}. Publicando los cambios…`);
     },
     [notify],
   );
@@ -237,9 +234,11 @@ export default function AdminApp() {
     [api, load],
   );
 
+  const lines = useCallback((err: unknown) => errorLines(err, technicalRef.current), []);
+
   const ctx = useMemo<AdminCtx | null>(
-    () => (phase.kind === 'ready' ? { user: phase.user, catalog: phase.catalog, api, notify, applyWrite, applyDelete, announce, handleError, reload, whenReloaded, reloadSeq, latestSha, latestEntry } : null),
-    [phase, api, notify, applyWrite, applyDelete, announce, handleError, reload, whenReloaded, reloadSeq, latestSha, latestEntry],
+    () => (phase.kind === 'ready' ? { user: phase.user, catalog: phase.catalog, api, notify, applyWrite, applyDelete, announce, handleError, errorLines: lines, reload, whenReloaded, reloadSeq, latestSha, latestEntry } : null),
+    [phase, api, notify, applyWrite, applyDelete, announce, handleError, lines, reload, whenReloaded, reloadSeq, latestSha, latestEntry],
   );
 
   const liveRegions = (
@@ -318,7 +317,7 @@ export default function AdminApp() {
         ) : (
           <>
             <h2>No se pudo cargar el panel</h2>
-            <p>{phase.kind === 'error' ? phase.message : 'Estado desconocido'}</p>
+            <p>{phase.kind === 'error' ? phase.message : GENERIC_ERROR}</p>
           </>
         )}
         <button type="button" class="btn btn--secondary" onClick={() => void load()}>

@@ -93,6 +93,24 @@ export function blogRules(slug: string, fm: BlogFrontmatter, body: string, ctx: 
   return errs;
 }
 
+/** Un solo aviso para el editor cuando el HTML del texto no pasa la lista blanca (ADR-043) */
+export const BLOG_HTML_PLAIN = 'Parte del texto tiene un formato que la web no acepta (quizá algo pegado de otra página). Bórralo y vuelve a pegarlo sin formato.';
+
+/**
+ * Para quien no es administrador (ADR-043): los motivos de validateBlogHtml ("Atributo no permitido en <a>…") se
+ * cambian por BLOG_HTML_PLAIN, una sola vez y en el sitio del primero; el resto de errores sigue igual.
+ */
+export function plainBlogErrors(errors: string[], body: string): string[] {
+  const html = new Set(validateBlogHtml(body));
+  if (!html.size) return errors;
+  const out: string[] = [];
+  for (const e of errors) {
+    if (!html.has(e)) out.push(e);
+    else if (!out.includes(BLOG_HTML_PLAIN)) out.push(BLOG_HTML_PLAIN);
+  }
+  return out;
+}
+
 /** Longitud recomendada de la descripción: Google muestra unos 155-160 caracteres en sus resultados (ADR-037) */
 export const DESCRIPTION_MIN = 120;
 export const DESCRIPTION_MAX = 160;

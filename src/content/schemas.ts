@@ -200,11 +200,14 @@ export interface ParsedPost {
 }
 
 /** Artículo del blog: frontmatter (esquema) + reglas (src/domain/blogRules.ts). Lo ejecuta el servidor del panel antes de escribir (ADR-023). */
-export function parsePost(slug: string, frontmatter: unknown, body: unknown, ctx: BlogContext = {}): ParseResult<ParsedPost> {
-  if (typeof body !== 'string') return { ok: false, errors: ['body: el cuerpo del artículo debe ser texto Markdown'] };
+/** Resultado de parsePost: si falla, `stage` dice si fue el esquema (forma) o las reglas (blogRules), sin validar dos veces (ADR-043) */
+export type PostParseResult = { ok: true; value: ParsedPost } | { ok: false; errors: string[]; stage: 'schema' | 'rules' };
+
+export function parsePost(slug: string, frontmatter: unknown, body: unknown, ctx: BlogContext = {}): PostParseResult {
+  if (typeof body !== 'string') return { ok: false, errors: ['body: el cuerpo del artículo debe ser texto Markdown'], stage: 'schema' };
   const r = blogSchema.strict().safeParse(frontmatter);
-  if (!r.success) return { ok: false, errors: issues(r.error) };
+  if (!r.success) return { ok: false, errors: issues(r.error), stage: 'schema' };
   const fm = r.data as BlogFrontmatter;
   const errors = blogRules(slug, fm, body, ctx);
-  return errors.length ? { ok: false, errors } : { ok: true, value: { slug, frontmatter: fm, body } };
+  return errors.length ? { ok: false, errors, stage: 'rules' } : { ok: true, value: { slug, frontmatter: fm, body } };
 }

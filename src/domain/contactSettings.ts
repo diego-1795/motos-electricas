@@ -52,7 +52,7 @@ const SOCIAL_HOSTS: Record<SocialNetwork, string[]> = { tiktok: ['tiktok.com'], 
 
 export const MESSAGE_LABEL: Record<MessageKey, { label: string; where: string }> = {
   general: { label: 'Asesoría general', where: 'Botón flotante de WhatsApp y botones de asesoría.' },
-  inquiry: { label: 'Consulta de un modelo', where: 'Botón "Consultar por WhatsApp" de cada moto. {modelo} se cambia solo por el nombre y la versión.' },
+  inquiry: { label: 'Consulta de un modelo', where: 'Botón "Consultar por WhatsApp" de cada moto. Deja {modelo} tal cual: ahí sale el nombre de la moto y su versión.' },
   orderGreeting: { label: 'Pedido: saludo', where: 'Primera línea del pedido que se envía desde el carrito.' },
   orderClosing: { label: 'Pedido: cierre', where: 'Última línea del pedido del carrito.' },
   support: { label: 'Soporte técnico', where: 'Botones de servicio técnico y de la portada.' },
@@ -89,10 +89,12 @@ function graphemes(s: string): string[] {
 /** Los emojis y símbolos que WhatsApp Web rompe, sin repetir y en orden de aparición */
 export const emojisIn = (s: string): string[] => [...new Set(graphemes(s).filter(hasEmoji))];
 
+/** ADR-043: sin "WhatsApp Web" ni «�» y sin dos signos de dos puntos seguidos (la etiqueta ya lleva uno) */
 function emojiError(label: string, v: string): string {
-  const named = emojisIn(v).slice(0, MAX_NAMED).map((c) => `«${c}»`);
+  const found = emojisIn(v);
+  const named = found.slice(0, MAX_NAMED).map((c) => `«${c}»`);
   const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} y ${named[named.length - 1]}` : (named[0] ?? 'los emojis');
-  return `${label}: quita ${list}, en WhatsApp Web los emojis y algunos símbolos se ven como «�»`;
+  return `${label}: quita ${list} porque algunos clientes no ${found.length === 1 ? 'lo' : 'los'} verían bien`;
 }
 
 /** "51XXXXXXXXX" → "+51 XXX XXX XXX". Lo que no tenga esa forma se devuelve sin tocar. */
@@ -136,7 +138,7 @@ export function parseContactSettings(raw: unknown): { ok: true; value: ContactSe
       else hrefs[n] = href;
     }
   }
-  if (typeof raw.whatsappNumber !== 'string' || !WHATSAPP_RE.test(raw.whatsappNumber)) errors.push(`${NUMBER_LABEL}: 51 seguido de un móvil de 9 cifras que empieza por 9, sin espacios ni "+"`);
+  if (typeof raw.whatsappNumber !== 'string' || !WHATSAPP_RE.test(raw.whatsappNumber)) errors.push(`${NUMBER_LABEL}: 51 seguido de un celular de 9 cifras que empieza por 9, sin espacios ni "+"`);
   const messages = raw.messages;
   if (!isObj(messages)) errors.push('messages debe ser un objeto');
   else {

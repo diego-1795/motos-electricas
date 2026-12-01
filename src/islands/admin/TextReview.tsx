@@ -55,7 +55,7 @@ export default function TextReview({ changes, mentions, selected, onToggle, onSa
           Volver
         </button>
         <button type="button" class="btn btn--secondary" onClick={onSaveOnly} disabled={saving} aria-disabled={stale || undefined} data-review-only>
-          Guardar solo el dato
+          Guardar sin cambiar los textos
         </button>
         <button type="button" class="btn btn--primary" onClick={onSaveSelected} disabled={saving || selected.size === 0} aria-disabled={stale || undefined} data-review-apply>
           {saving ? 'Guardando…' : 'Guardar con los textos marcados'}
