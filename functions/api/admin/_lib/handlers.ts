@@ -14,6 +14,7 @@ import type {
 import { applyPartPatch, applyProductPatch, canPerform, commitMessage } from '../../../../src/domain/adminPolicy';
 import type { Part, Product } from '../../../../src/domain/types';
 import { parsePart, parseProduct, type ParseResult } from '../../../../src/content/schemas';
+import { partRules, productRules } from '../../../../src/domain/catalogRules';
 import type { Env } from './env';
 import { serializeJson, type ContentStore, type ListedFile } from './github';
 import { badRequest, badVersion, conflict, forbidden, isPlainObject, notFound, upstream, validation, type HttpError } from './http';
@@ -104,6 +105,26 @@ function optionalReason(body: Record<string, unknown>): string | undefined {
   return body.reason;
 }
 
+/** Motivo llano para quien no es administrador cuando falla el esquema (ADR-043): el detalle técnico, al log */
+export const DATA_PLAIN = 'Hay un dato que la web no acepta; avisa al administrador';
+
+/**
+ * Detalles de un 422 para el editor (ADR-043): los motivos de las reglas de negocio (`rules`, ya en llano, p. ej. la
+ * licencia) se mantienen; los del esquema (rutas y mensajes en inglés de zod) se cambian por DATA_PLAIN, una vez.
+ * `rules` es perezosa y puede fallar con una ficha que no pasa el esquema: entonces no cuenta ningún motivo como regla.
+ */
+export function plainDetails(errors: string[], rules: () => string[]): string[] {
+  let known: string[];
+  try {
+    known = rules();
+  } catch {
+    known = [];
+  }
+  const kept = errors.filter((e) => known.includes(e));
+  if (kept.length < errors.length) console.error('[admin] motivos técnicos ocultos al editor:', errors.filter((e) => !known.includes(e)).join('; '));
+  return kept.length === errors.length ? kept : [...kept, DATA_PLAIN];
+}
+
 const staleSha = () => conflict('Esta ficha cambió desde que la cargaste: recarga e inténtalo de nuevo');
 
 export async function patchEntry<K extends AdminKind>(ctx: HandlerContext, kind: K, slug: string, body: unknown): Promise<PatchResponse<Entity<K>>> {
@@ -120,15 +141,20 @@ export async function patchEntry<K extends AdminKind>(ctx: HandlerContext, kind:
     kind === 'products'
       ? applyProductPatch(current.data as Product, body as unknown as ProductPatch)
       : applyPartPatch(current.data as Part, body as unknown as PartPatch);
-  if (!result.ok) throw validation(`El cambio sobre ${slug} no es válido`, result.errors);
+  // Cabeceras con el nombre de la ficha, no su dirección (ADR-043)
+  const name = (current.data as Product | Part).name || slug;
+  if (!result.ok) throw validation(`No se pudo guardar ${name}`, result.errors);
   if (!result.changes.length) return { sha: current.sha, path, data: current.data, commit: null };
 
   // Especificaciones (ADR-032) y textos (ADR-040): la ficha resultante pasa por el mismo esquema y reglas que un PUT completo
   if ('specs' in body || 'variantSpecs' in body || 'texts' in body) {
     const checked = kind === 'products' ? parseProduct(result.value, {}) : parsePart(result.value, {});
     const hasSpecs = 'specs' in body || 'variantSpecs' in body;
-    const msg = hasSpecs && 'texts' in body ? `Los cambios de ${slug} no son válidos` : hasSpecs ? `Las especificaciones de ${slug} no son válidas` : `Los textos de ${slug} no son válidos`;
-    if (!checked.ok) throw validation(msg, checked.errors);
+    const msg = hasSpecs && 'texts' in body ? `No se guardaron los cambios de ${name}` : hasSpecs ? `No se guardaron las especificaciones de ${name}` : `No se guardaron los textos de ${name}`;
+    if (!checked.ok) {
+      const rules = (): string[] => (kind === 'products' ? productRules(result.value as Product) : partRules(result.value as Part));
+      throw validation(msg, ctx.user.role === 'admin' ? checked.errors : plainDetails(checked.errors, rules));
+    }
   }
 
   const message = commitMessage('actualizar', slug, ctx.user.username, { changes: result.changes, reason: body.reason as string | undefined });

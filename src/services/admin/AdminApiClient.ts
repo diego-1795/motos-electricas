@@ -69,6 +69,10 @@ const CODE_BY_STATUS: Record<number, AdminErrorCode> = {
 const KNOWN_CODES: ReadonlySet<string> = new Set<AdminErrorCode>(['unauthorized', 'forbidden', 'not_found', 'conflict', 'validation', 'bad_request', 'upstream', 'config']);
 
 export const SESSION_EXPIRED_MESSAGE = 'La sesión ha caducado: vuelve a iniciar sesión con tu usuario y contraseña';
+/** Sin conexión con el API (ADR-043): en llano, sin el mensaje del navegador ("Failed to fetch"), que va a la consola */
+export const NO_CONNECTION_MESSAGE = 'No hay conexión. Revisa tu internet y vuelve a intentarlo.';
+/** Error del servidor sin aviso propio o respuesta que no es JSON (ADR-043) */
+export const NO_RESPONSE_MESSAGE = 'El panel no respondió. Inténtalo en unos minutos y, si sigue, avisa al administrador';
 
 export class AdminApiClient {
   private localUser: string | null = null;
@@ -181,7 +185,8 @@ export class AdminApiClient {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch (e) {
-      throw new AdminApiError(0, 'upstream', `No se pudo conectar con el servidor (${(e as Error).message})`);
+      console.warn('[admin] sin conexión con el API:', e instanceof Error ? e.message : String(e));
+      throw new AdminApiError(0, 'upstream', NO_CONNECTION_MESSAGE);
     }
 
     if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
@@ -201,13 +206,13 @@ export class AdminApiClient {
     if (!res.ok) {
       const err = (json && typeof json === 'object' && !Array.isArray(json) ? json : {}) as Partial<AdminError>;
       const code: AdminErrorCode = typeof err.code === 'string' && KNOWN_CODES.has(err.code) ? err.code : (CODE_BY_STATUS[res.status] ?? 'upstream');
-      const message = typeof err.error === 'string' && err.error ? err.error : res.status === 401 ? 'Sin sesión: inicia sesión' : `Error ${res.status} del servidor`;
+      const message = typeof err.error === 'string' && err.error ? err.error : res.status === 401 ? SESSION_EXPIRED_MESSAGE : NO_RESPONSE_MESSAGE;
       const details = Array.isArray(err.details) ? err.details.filter((d): d is string => typeof d === 'string') : [];
       throw new AdminApiError(res.status, code, message, details);
     }
     // Un 200 que no es JSON (p. ej. una página HTML interpuesta) no es una respuesta del API
     if (json === null || typeof json !== 'object') {
-      throw new AdminApiError(res.status, 'upstream', 'Respuesta no válida del servidor (no es JSON)');
+      throw new AdminApiError(res.status, 'upstream', NO_RESPONSE_MESSAGE);
     }
     return json as T;
   }

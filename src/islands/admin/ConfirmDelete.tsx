@@ -79,8 +79,8 @@ export default function ConfirmDelete({ kind, entry, onClose, onDeleted }: Props
           </p>
         ) : (
           <p>
-            Se eliminará el JSON <code>{entry.path}</code> del repositorio. Las fotos quedan en <code>src/assets</code> y el historial de git permite recuperarlo. Si otra ficha la
-            referencia, el servidor rechazará el borrado.
+            Se borrará «{entry.name}» de la web. Las fotos no se borran y se puede recuperar desde el historial. Si otra ficha lo enlaza, el panel no dejará
+            borrarlo.
           </p>
         )}
         {!isBlog && (

@@ -46,13 +46,14 @@ export default function AccessPanel({ onSimulate }: Props) {
           <ul role="list">{user.editors.length ? user.editors.map(row) : <li class="muted">(ninguno)</li>}</ul>
         </div>
       </div>
+      {/* Primero lo práctico; lo técnico, aparte y en una línea (ADR-043). Esta sección solo la ve el administrador */}
       <p class="hint">
         Cada persona entra con su usuario y su contraseña, y la cambia desde "Cambiar contraseña" cuando quiera.
-        {canReset
-          ? ' Si alguien la olvida, pulsa "Restablecer contraseña" y entrégale la temporal; si la olvidas tú, se restablece con una entrada nueva en ADMIN_INITIAL_PASSWORDS.'
-          : ' Si la olvidas, pide al administrador una temporal nueva.'}{' '}
-        Quién es administrador o editor se decide en las variables <code>ADMIN_USERS</code> / <code>EDITOR_USERS</code> (varios usuarios separados por comas) del proyecto de Cloudflare Pages. Rama de escritura:{' '}
-        <code>{user.branch}</code>.
+        {canReset ? ' Si alguien la olvida, pulsa "Restablecer contraseña" y dale la temporal.' : ' Si la olvidas, pide al administrador una temporal nueva.'}
+      </p>
+      <p class="hint" data-admin-access-tech>
+        Técnico: los roles se deciden en <code>ADMIN_USERS</code> / <code>EDITOR_USERS</code> (Cloudflare Pages, varios separados por comas); tu propia contraseña se
+        restablece con una entrada nueva en <code>ADMIN_INITIAL_PASSWORDS</code> · rama <code>{user.branch}</code>
       </p>
       {user.localMode && (
         <div class="adm-access__local">

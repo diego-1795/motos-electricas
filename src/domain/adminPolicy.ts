@@ -1,6 +1,7 @@
 import type { AdminRole, PartPatch, ProductPatch } from './admin';
 import { isUsername, normalizeUsername } from './adminAuth';
 import type { Part, Product } from './types';
+import { formatMoney } from './money';
 import { partSpecsChanges, partSpecsErrors, specsChanges } from './specsEdit';
 import { stockErrors } from './stock';
 import { applyTexts, parseTexts, textsChanges, textsErrors } from './textsEdit';
@@ -162,7 +163,8 @@ export function applyProductPatch(original: Product, patch: ProductPatch): Patch
   const est = value.variants.find((v) => v.tier === 'estandar');
   const prem = value.variants.find((v) => v.tier === 'premium');
   if (est && prem && prem.price.amount < est.price.amount) {
-    return { ok: false, errors: [`la versión Premium (${prem.price.amount}) no puede ser más barata que la Estándar (${est.price.amount})`] };
+    // En soles, no en céntimos: lo puede ver el editor si otra persona cambió la Estándar a la vez (ADR-043). 'Premium' se mantiene: CatalogTable lo busca
+    return { ok: false, errors: [`La versión Premium (${formatMoney(prem.price)}) no puede costar menos que la Estándar (${formatMoney(est.price)})`] };
   }
   return { ok: true, value, changes };
 }

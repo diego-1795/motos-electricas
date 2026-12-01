@@ -409,7 +409,7 @@ describe('middleware /api/admin/* (integración)', () => {
     }).response;
     expect(res.status).toBe(500);
     const body = (await res.json()) as { error: string; details?: unknown };
-    expect(body.error).toBe('Error interno del panel');
+    expect(body.error).toBe('Algo falló en el panel; inténtalo de nuevo y, si sigue, avisa al administrador');
     expect(body.details).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain('ghp_xxx');
     error.mockRestore();

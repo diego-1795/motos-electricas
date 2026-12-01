@@ -7,6 +7,10 @@ import { applySettingsPatch, phoneDisplay, type ContactSettings } from '../../sr
 import type { Part, Product } from '../../src/domain/types';
 import { applyTexts, type ProductTexts } from '../../src/domain/textsEdit';
 import { makePart, makeProduct, premiumVariant, variant } from '../unit/fixtures';
+import { STORE_FAILED } from '../../functions/api/admin/_lib/github';
+
+/** Aviso llano del almacén al guardar (ADR-042): el panel lo muestra tal cual (ADR-043) */
+const STORE_WRITE_FAILED = STORE_FAILED.write;
 
 /**
  * Panel /admin (ADR-018) con el API mockeado por page.route: el build es estático y las
@@ -489,13 +493,13 @@ test.describe('Panel de administración', () => {
     expect(calls.filter((c) => c.method === 'PATCH')[1]!.body).toEqual({ sha: 'sha-tigre-1', hidden: false });
   });
 
-  test('un 409 muestra "Alguien modificó esta ficha; se ha recargado" y vuelve a pedir el catálogo', async ({ page }) => {
+  test('un 409 muestra "Otra persona cambió esta ficha…" y vuelve a pedir el catálogo', async ({ page }) => {
     const { counters } = await mockApi(page, { role: 'editor', writeStatus: 409 });
     await openAdmin(page);
     expect(counters.catalog).toBe(1);
     await page.locator('[data-price-input="aguila-test:estandar"]').fill('1300');
     await page.locator('[data-price-save="aguila-test:estandar"]').click();
-    await expect(page.locator('[data-admin-alert]')).toHaveText('Alguien modificó esta ficha; se ha recargado');
+    await expect(page.locator('[data-admin-alert]')).toHaveText('Otra persona cambió esta ficha mientras tanto. La tabla ya muestra la versión actual: repite tu cambio.');
     await expect.poll(() => counters.catalog).toBe(2);
     // Tras recargar, el input vuelve al valor real del catálogo
     await expect(page.locator('[data-price-input="aguila-test:estandar"]')).toHaveValue('1200');
@@ -773,19 +777,36 @@ test.describe('Panel de administración', () => {
     await expect(page.locator('[data-deploy-banner]')).toHaveCount(0);
   });
 
-  test('admin: un 502 (upstream) añade el detalle técnico al aviso', async ({ page }) => {
-    await mockApi(page, { role: 'admin', writeError: { status: 502, body: { code: 'upstream', error: 'GitHub respondió 503' } } });
-    await openAdmin(page);
-    await page.locator('[data-hidden-toggle="aguila-test"]').click();
-    await expect(page.locator('[data-admin-alert]')).toHaveText('No se pudo guardar ahora mismo: reintenta en unos minutos. Detalle: GitHub respondió 503');
+  test('un 502 (upstream) muestra el aviso llano del servidor tal cual, sin "Detalle:" repetido (ADR-042, ADR-043)', async ({ page }) => {
+    for (const role of ['admin', 'editor'] as const) {
+      await mockApi(page, { role, writeError: { status: 502, body: { code: 'upstream', error: STORE_WRITE_FAILED } } });
+      await openAdmin(page);
+      await page.locator('[data-hidden-toggle="aguila-test"]').click();
+      await expect(page.locator('[data-admin-alert]')).toHaveText(STORE_WRITE_FAILED);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+
+  test('los motivos técnicos de un 502 (p. ej. un artículo guardado que no pasa el esquema) solo los ve el administrador (ADR-043)', async ({ page }) => {
+    const body: AdminError = { code: 'upstream', error: 'El artículo /blog/x tiene un problema y el panel no puede abrirlo; avisa al administrador', details: ['category: Invalid option'] };
+    for (const role of ['editor', 'admin'] as const) {
+      await mockApi(page, { role, writeError: { status: 502, body } });
+      await openAdmin(page);
+      await page.locator('[data-hidden-toggle="aguila-test"]').click();
+      const alert = page.locator('[data-admin-alert]');
+      await expect(alert).toContainText(body.error);
+      if (role === 'editor') await expect(alert).not.toContainText('Invalid option');
+      else await expect(alert).toContainText('category: Invalid option');
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
   });
 
   test('un 502 (upstream) en una escritura se anuncia en llano al editor y la fila no cambia', async ({ page }) => {
-    await mockApi(page, { role: 'editor', writeError: { status: 502, body: { code: 'upstream', error: 'GitHub respondió 503' } } });
+    await mockApi(page, { role: 'editor', writeError: { status: 502, body: { code: 'upstream', error: STORE_WRITE_FAILED } } });
     await openAdmin(page);
     const toggle = page.locator('[data-hidden-toggle="aguila-test"]');
     await toggle.click();
-    await expect(page.locator('[data-admin-alert]')).toHaveText('No se pudo guardar ahora mismo: reintenta en unos minutos.');
+    await expect(page.locator('[data-admin-alert]')).toHaveText(STORE_WRITE_FAILED);
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await expect(toggle).not.toHaveAttribute('aria-disabled', 'true');
     await expect(page.locator('[data-deploy-banner]')).toHaveCount(0);
@@ -843,8 +864,8 @@ test.describe('Panel de administración', () => {
     await dialog.getByLabel('Subtítulo').fill('Cambio que llega tarde');
     await dialog.getByRole('button', { name: 'Guardar' }).click();
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('alert')).toContainText('Alguien modificó esta ficha');
-    await expect(dialog.getByRole('alert')).toContainText('vuelve a abrirlo');
+    await expect(dialog.getByRole('alert')).toContainText('Otra persona cambió esta ficha');
+    await expect(dialog.getByRole('alert')).toContainText('ábrela de nuevo');
     await expect.poll(() => counters.catalog).toBe(2);
     await expect(dialog.getByRole('button', { name: 'Guardar' })).toHaveAttribute('aria-disabled', 'true');
     // `force`: Playwright trata aria-disabled como "no habilitado" y no pulsaría; aquí queremos comprobar que pulsar no envía nada
@@ -1260,11 +1281,11 @@ test.describe('Panel de administración', () => {
     // Vídeo de YouTube por enlace
     await bar.locator('[data-ve="video"]').click();
     const videoPanel = dialog.locator('[data-ve-panel="video"]');
-    await videoPanel.getByLabel('Enlace del vídeo de YouTube').fill('https://www.google.com');
-    await videoPanel.getByRole('button', { name: 'Insertar vídeo' }).click();
+    await videoPanel.getByLabel('Enlace del video de YouTube').fill('https://www.google.com');
+    await videoPanel.getByRole('button', { name: 'Insertar video' }).click();
     await expect(videoPanel.getByRole('alert')).toContainText('YouTube');
-    await videoPanel.getByLabel('Enlace del vídeo de YouTube').fill('https://youtu.be/dQw4w9WgXcQ');
-    await videoPanel.getByRole('button', { name: 'Insertar vídeo' }).click();
+    await videoPanel.getByLabel('Enlace del video de YouTube').fill('https://youtu.be/dQw4w9WgXcQ');
+    await videoPanel.getByRole('button', { name: 'Insertar video' }).click();
     await expect(ve.locator('figure.blog-video[data-youtube="dQw4w9WgXcQ"]')).toBeVisible();
 
     await dialog.getByRole('button', { name: 'Publicar artículo' }).click();
@@ -1473,7 +1494,7 @@ test.describe('Panel de administración', () => {
     await expect(texts).toBeHidden();
   }
 
-  test('un precio que sale en los textos abre "Revisa los textos"; "Guardar solo el dato" envía solo el precio (ADR-040)', async ({ page }) => {
+  test('un precio que sale en los textos abre "Revisa los textos"; "Guardar sin cambiar los textos" envía solo el precio (ADR-040)', async ({ page }) => {
     const { calls } = await mockApi(page, { role: 'editor' });
     await openAdmin(page);
     await seoWithPrice(page);
@@ -1650,14 +1671,14 @@ test.describe('Panel de administración', () => {
       const b = route.request().postDataJSON() as { prices?: unknown } | null;
       if (route.request().method() !== 'PATCH' || !b?.prices) return route.fallback();
       await new Promise((r) => setTimeout(r, 400));
-      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'upstream', error: 'GitHub no responde' }) });
+      return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'upstream', error: STORE_WRITE_FAILED }) });
     });
     const dialog = await twoRowReviews(page, calls);
     await dialog.locator('[data-review-apply]').click();
     await expect(dialog.locator('[data-review-apply]')).toHaveText('Guardando…');
     await dialog.getByRole('button', { name: 'Cerrar' }).click();
     await expect(dialog).toContainText('Revisa los textos: Águila Test');
-    await expect(page.locator('[data-admin-alert]')).toContainText('No se pudo guardar ahora mismo');
+    await expect(page.locator('[data-admin-alert]')).toContainText('No se han podido guardar los cambios ahora mismo');
     await notBusy(page, 'tigre-test:estandar');
     await expect(page.locator('[data-price-input="tigre-test:estandar"]')).toHaveValue('2800');
     await dialog.getByRole('button', { name: 'Volver' }).click();
@@ -1698,7 +1719,7 @@ test.describe('Panel de administración', () => {
     await page.route('**/api/admin/products/aguila-test', async (route) => {
       if (route.request().method() !== 'PATCH') return route.fallback();
       await new Promise((r) => setTimeout(r, 400));
-      return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ code: 'upstream', error: 'GitHub no responde' }) });
+      return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ code: 'upstream', error: STORE_WRITE_FAILED }) });
     });
     const input = page.locator('[data-price-input="aguila-test:estandar"]');
     await input.fill('1300');
@@ -1708,7 +1729,7 @@ test.describe('Panel de administración', () => {
     await expect(dialog.locator('[data-review-apply]')).toHaveText('Guardando…');
     await dialog.getByRole('button', { name: 'Cerrar' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator('[data-admin-alert]')).toContainText('No se pudo guardar ahora mismo');
+    await expect(page.locator('[data-admin-alert]')).toContainText('No se han podido guardar los cambios ahora mismo');
     await expect(page.locator('[data-price-cell="aguila-test:estandar"]')).not.toHaveAttribute('aria-busy', 'true');
     await expect(page.locator('[data-price-save="aguila-test:estandar"]')).toHaveText('Guardar');
     await expect(input).toHaveValue('1300');
@@ -1730,7 +1751,7 @@ test.describe('Panel de administración', () => {
     const dialog = page.getByRole('dialog');
     await dialog.locator('[data-review-apply]').click();
     const errs = dialog.locator('[data-admin-review-errors]');
-    await expect(errs).toContainText('Alguien modificó esta ficha');
+    await expect(errs).toContainText('Otra persona cambió esta ficha');
     await expect(errs).toBeFocused();
     await expect(dialog.locator('[data-review-apply]')).toHaveAttribute('aria-disabled', 'true');
     await expect(dialog.locator('[data-review-only]')).toHaveAttribute('aria-disabled', 'true');
@@ -1742,6 +1763,64 @@ test.describe('Panel de administración', () => {
     // Un único intento del precio: el bloqueado no sale
     expect(conflicts).toBe(1);
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1); // el de los textos
+  });
+
+  test('especificaciones: la regla de la licencia se comprueba antes de enviar, en llano (ADR-043)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.locator('[data-admin-specs-open="aguila-test"]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('[data-spec="topSpeedKmh"]').fill('45');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    const errs = dialog.locator('[data-admin-specs-errors]');
+    await expect(errs).toContainText('Con más de 32 km/h hace falta licencia: cambia la licencia o la velocidad');
+    await expect(errs).toBeFocused();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    // Con licencia, la misma velocidad se guarda
+    await dialog.getByLabel('Licencia *').selectOption('B-I');
+    await dialog.getByRole('button', { name: 'Guardar especificaciones' }).click();
+    await expect.poll(() => calls.filter((c) => c.method === 'PATCH').length).toBe(1);
+  });
+
+  test('sin conexión, el inicio de sesión y el panel lo dicen en llano, sin el mensaje del navegador (ADR-043)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor', loggedOut: true });
+    await page.goto('/admin');
+    const login = page.locator('[data-admin-login]');
+    await expect(login).toBeVisible();
+    await page.route('**/api/admin/auth/login', (route) => route.abort('internetdisconnected'));
+    await login.getByLabel('Usuario').fill('william');
+    await login.getByLabel('Contraseña').fill(MOCK_PASSWORD);
+    await login.getByRole('button', { name: 'Entrar' }).click();
+    await expect(login.getByRole('alert')).toHaveText('No hay conexión. Revisa tu internet y vuelve a intentarlo.');
+    await expect(login.getByRole('alert')).not.toContainText(/Failed|fetch|servidor/i);
+    expect(calls.filter((c) => c.path === '/auth/login')).toHaveLength(0);
+    // Ya dentro: un guardado sin conexión muestra el mismo aviso
+    await page.unroute('**/api/admin/auth/login');
+    await login.getByLabel('Contraseña').fill(MOCK_PASSWORD);
+    await login.getByRole('button', { name: 'Entrar' }).click();
+    await expect(page.locator('[data-admin-app]')).toBeVisible();
+    await page.route('**/api/admin/products/**', (route) => route.abort('internetdisconnected'));
+    await page.locator('[data-hidden-toggle="aguila-test"]').click();
+    await expect(page.locator('[data-admin-alert]')).toHaveText('No hay conexión. Revisa tu internet y vuelve a intentarlo.');
+  });
+
+  test('blog: un 409 al guardar un artículo habla del artículo y no recarga el catálogo (ADR-043)', async ({ page }) => {
+    const { calls } = await mockApi(page, { role: 'editor' });
+    await openAdmin(page);
+    await page.route('**/api/admin/blog/*', (route) =>
+      route.request().method() === 'PUT' ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'conflict', error: 'Otra persona cambió este artículo mientras tanto: recarga la página e inténtalo de nuevo' }) }) : route.fallback(),
+    );
+    await page.getByRole('tab', { name: 'Blog' }).click();
+    await page.locator('[data-admin-post="como-cuidar-la-bateria"]').getByRole('button', { name: /Editar artículo/ }).click();
+    const dialog = page.getByRole('dialog');
+    const catalogBefore = calls.filter((c) => c.path === '/catalog').length;
+    await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
+    const errs = dialog.getByRole('alert');
+    await expect(errs).toContainText('Otra persona cambió este artículo mientras lo editabas.');
+    await expect(errs).toContainText('Cierra esta ventana, ábrela de nuevo y repite tus cambios.');
+    await expect(errs).not.toContainText('ficha');
+    await expect(dialog.getByRole('button', { name: 'Guardar cambios' })).toHaveAttribute('aria-disabled', 'true');
+    expect(calls.filter((c) => c.path === '/catalog')).toHaveLength(catalogBefore);
   });
 
   test('textos de una moto: el editor cambia descripción, destacados y SEO; viaja solo { sha, texts } (ADR-040)', async ({ page }) => {
@@ -2166,8 +2245,10 @@ test.describe('Panel de administración', () => {
     const panel = await openContact(page);
     const general = panel.locator('[data-contact="messages.general"]');
     await general.fill('Hola 👋 quiero asesoría');
-    const text = 'quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»';
+    // ADR-043: junto al campo, sin la etiqueta y con mayúscula; en el resumen, con la etiqueta delante
+    const text = 'Quita «👋» porque algunos clientes no lo verían bien';
     await expect(panel).toContainText(text);
+    await expect(panel).not.toContainText(/WhatsApp Web|�/);
     // El error va pegado al campo y enlazado con aria-describedby
     await expect(general).toHaveAttribute('aria-invalid', 'true');
     const ids = (await general.getAttribute('aria-describedby'))!.split(' ');
@@ -2176,13 +2257,13 @@ test.describe('Panel de administración', () => {
     await panel.getByRole('button', { name: 'Guardar redes y WhatsApp' }).click();
     const box = page.locator('[data-admin-contact-errors]');
     await expect(box).toBeFocused();
-    await expect(box).toContainText(text);
+    await expect(box).toContainText('Asesoría general: quita «👋» porque algunos clientes no lo verían bien');
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
     // Una red de otro dominio también se explica junto a su campo
     const facebook = panel.locator('[data-contact="social.facebook"]');
     await facebook.fill('https://example.com/raiden');
     await expect(facebook).toHaveAttribute('aria-invalid', 'true');
-    await expect(panel).toContainText('pon el enlace completo del perfil (https://www.facebook.com/…)');
+    await expect(panel).toContainText('Pon el enlace completo del perfil (https://www.facebook.com/…)');
   });
 
   test('admin: cambiar el número exige escribirlo dos veces (ADR-041)', async ({ page }) => {

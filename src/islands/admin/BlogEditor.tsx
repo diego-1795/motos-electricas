@@ -1,14 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import type { BlogEntry, BlogFrontmatter, BlogWriteResult } from '../../domain/admin';
 import type { BlogPost, ImageRef } from '../../domain/types';
-import { blogRules, descriptionLength, DESCRIPTION_MAX, slugify, uniqueSlug } from '../../domain/blogRules';
+import { blogRules, descriptionLength, DESCRIPTION_MAX, plainBlogErrors, slugify, uniqueSlug } from '../../domain/blogRules';
 import { isValidSlug } from '../../domain/catalogRules';
 import { countWords, readingMinutes } from '../../domain/reading';
 import { blogHtmlToText } from '../../domain/blogHtml';
 import { markdownToHtml } from '../../domain/markdownLite';
 import { blogCategoryLabel } from '../../lib/labels';
 import { AdminApiError } from '../../services/admin/AdminApiClient';
-import { STALE_EDITOR_MESSAGE, useAdmin } from './context';
+import { BLOG_CONFLICT_MESSAGE, STALE_EDITOR_MESSAGE, useAdmin } from './context';
 import ImageFields from './ImageFields';
 import Modal from './Modal';
 import ArticlePreview from './ArticlePreview';
@@ -215,6 +215,8 @@ export default function BlogEditor({ entry, takenSlugs = [], onClose, onSaved }:
       if (rest.length !== local.length && built.frontmatter.title) rest.unshift('El título necesita al menos una letra o un número');
       local.splice(0, local.length, ...rest);
     }
+    // ADR-043: el editor ve un solo aviso por el HTML que la web no acepta; el detalle, el administrador
+    if (user.role !== 'admin') local.splice(0, local.length, ...plainBlogErrors(local, built.body));
     if (local.length) return setErrors(local);
     setSaving(true);
     setErrors([]);
@@ -228,11 +230,15 @@ export default function BlogEditor({ entry, takenSlugs = [], onClose, onSaved }:
       onSaved(result, asDraft ? (wasDraft ? 'draft' : 'unpublished') : 'published');
       onClose();
     } catch (err) {
-      const msg = handleError(err);
       if (err instanceof AdminApiError && err.status === 409) {
-        setStale(true);
-        setErrors([msg, STALE_EDITOR_MESSAGE]);
+        // Sin recargar el catálogo (ADR-043). Al editar: otro guardado del mismo artículo se adelantó. Al crear: la
+        // dirección ya está usada, y el servidor lo dice en llano
+        if (entry) {
+          setStale(true);
+          setErrors([BLOG_CONFLICT_MESSAGE, STALE_EDITOR_MESSAGE]);
+        } else setErrors([err.message]);
       } else {
+        const msg = handleError(err);
         setErrors(err instanceof AdminApiError && err.details.length ? [err.message, ...err.details] : [msg]);
       }
     } finally {
@@ -393,7 +399,7 @@ export default function BlogEditor({ entry, takenSlugs = [], onClose, onSaved }:
             </p>
           )}
           <span class="hint" id={`${uid}-md`}>
-            Escribe como en Word: la barra de arriba pone títulos, negrita, colores, listas, tablas, avisos, enlaces y vídeos. Puedes pegar desde Word o Google Docs. Ctrl+Z deshace. Precios en soles (S/).
+            Escribe como en Word: la barra de arriba pone títulos, negrita, colores, listas, tablas, avisos, enlaces y videos. Puedes pegar desde Word o Google Docs. Ctrl+Z deshace. Precios en soles (S/).
           </span>
           <span class="hint">
             {words} palabras · {minutes} min de lectura (se calcula solo)

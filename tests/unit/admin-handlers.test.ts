@@ -3,7 +3,7 @@ import type { AdminUser, CommitInfo } from '../../src/domain/admin';
 import type { Part, Product } from '../../src/domain/types';
 import { pen } from '../../src/domain/money';
 import { ConflictError, serializeJson, type ContentStore, type StoredFile } from '../../functions/api/admin/_lib/github';
-import { DIRS, deleteEntry, deployStatus, getCatalog, mapDeployState, me, patchEntry, putEntry, referencesTo } from '../../functions/api/admin/_lib/handlers';
+import { DATA_PLAIN, DIRS, deleteEntry, deployStatus, getCatalog, mapDeployState, me, patchEntry, plainDetails, putEntry, referencesTo } from '../../functions/api/admin/_lib/handlers';
 import { HttpError } from '../../functions/api/admin/_lib/http';
 import { makePart, makeProduct, premiumVariant, variant } from './fixtures';
 import { textsOf } from '../../src/domain/textsEdit';
@@ -197,6 +197,39 @@ describe('PATCH', () => {
     const bad = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: res.sha, prices: { premium: 100 }, texts }));
     expect(bad.code).toBe('validation');
     expect(store.writes).toHaveLength(1);
+  });
+
+  it('ADR-043: la cabecera del 422 nombra la moto (no su dirección) y la regla de la licencia llega en llano al editor', async () => {
+    const LICENSE = 'Con más de 32 km/h hace falta licencia: cambia la licencia o la velocidad';
+    const err = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', specs: { ...aguila.specs, topSpeedKmh: 45 } }));
+    expect(err).toMatchObject({ status: 422, code: 'validation', message: 'No se guardaron las especificaciones de Águila Test' });
+    expect(err.details).toEqual([LICENSE]);
+    const texts = await fails(patchEntry(asEditor(), 'products', 'aguila-test', { sha: 'sha-1', texts: { ...textsOf(aguila), subtitle: '' } }));
+    expect(texts.message).toBe('No se pudo guardar Águila Test');
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it('ADR-043: un fallo del esquema llega al editor como un solo motivo llano; el administrador ve el detalle', async () => {
+    const body = { sha: 'sha-1', specs: { ...aguila.specs, topSpeedKmh: 'rápido' } };
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const asEd = await fails(patchEntry(asEditor(), 'products', 'aguila-test', body));
+    expect(asEd.details).toEqual([DATA_PLAIN]);
+    expect(spy.mock.calls.flat().join(' ')).toMatch(/topSpeedKmh/);
+    spy.mockRestore();
+    const asAd = await fails(patchEntry(asAdmin(), 'products', 'aguila-test', body));
+    expect(asAd.details?.some((d) => d.includes('topSpeedKmh'))).toBe(true);
+  });
+
+  it('plainDetails: conserva los motivos de las reglas y cambia los demás por uno llano, una sola vez', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(plainDetails(['a', 'b'], () => ['a', 'b'])).toEqual(['a', 'b']);
+    expect(plainDetails(['a', 'x.y: Invalid', 'z: Too small'], () => ['a'])).toEqual(['a', DATA_PLAIN]);
+    expect(
+      plainDetails(['x'], () => {
+        throw new TypeError('ficha rota');
+      }),
+    ).toEqual([DATA_PLAIN]);
+    spy.mockRestore();
   });
 });
 

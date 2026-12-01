@@ -45,9 +45,13 @@ export function useAdmin(): AdminCtx {
   return ctx;
 }
 
-export const CONFLICT_MESSAGE = 'Alguien modificó esta ficha; se ha recargado';
-/** Editor de ficha tras un 409: su formulario parte de la versión antigua y no debe volver a guardarse */
-export const STALE_EDITOR_MESSAGE = 'Cierra el editor y vuelve a abrirlo para partir de la versión actual; después repite tus cambios.';
+export const CONFLICT_MESSAGE = 'Otra persona cambió esta ficha mientras tanto. La tabla ya muestra la versión actual: repite tu cambio.';
+/** Editor de ficha o de artículo tras un 409: su formulario parte de la versión antigua y no debe volver a guardarse */
+export const STALE_EDITOR_MESSAGE = 'Cierra esta ventana, ábrela de nuevo y repite tus cambios.';
+/** 409 al guardar un artículo (ADR-043): no es una ficha y no hace falta recargar el catálogo */
+export const BLOG_CONFLICT_MESSAGE = 'Otra persona cambió este artículo mientras lo editabas.';
+/** Aviso genérico cuando el error no trae un texto llano (ADR-043) */
+export const GENERIC_ERROR = 'Algo salió mal. Vuelve a intentarlo.';
 /** "Revisa los textos" de un precio tras un 409: la tabla ya se ha recargado con la versión actual */
 export const STALE_REVIEW_MESSAGE = 'Pulsa «Volver»: la tabla ya muestra la versión actual de la ficha. Después repite el cambio de precio.';
 

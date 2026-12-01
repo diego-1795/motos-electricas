@@ -25,6 +25,9 @@ export default function DuplicateDialog({ kind, onClose, onContinue, promo = fal
   const [slug, setSlug] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // La dirección final depende de la categoría que tendrá la copia: la de la plantilla, o promociones (ADR-033)
+  const chosen = list.find((x) => x.data.slug === template)?.data;
+  const section = kind === 'repuestos' ? 'repuestos' : promo ? 'promociones' : ((chosen as Product | undefined)?.category ?? 'bicimotos');
   const taken = new Set([...catalog.products, ...catalog.repuestos].map((e) => e.data.slug));
 
   const submit = (e: Event) => {
@@ -74,7 +77,7 @@ export default function DuplicateDialog({ kind, onClose, onContinue, promo = fal
             required
           />
           <span id={`${uid}-hint`} class="hint">
-            Minúsculas, números y guiones. Será la URL: {kind === 'products' ? '/bicimotos/<slug>' : '/repuestos/<slug>'}.
+            Minúsculas, números y guiones. Será la URL: /{section}/&lt;slug&gt;.
           </span>
         </label>
         <label class="field">

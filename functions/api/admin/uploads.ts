@@ -10,7 +10,7 @@ import { uploadFile } from './_lib/uploads';
  */
 export const onRequestPost: PagesFunction<Env, any, Data> = (context) =>
   respond(async () => {
-    if (!canPerform(context.data.user.role, 'upload')) throw forbidden('Solo el administrador puede subir ficheros');
+    if (!canPerform(context.data.user.role, 'upload')) throw forbidden('Solo el administrador puede subir archivos');
     const body = await readJsonBody(context.request, MAX_UPLOAD_BODY_BYTES);
     return uploadFile({ store: githubStore(context.env), user: context.data.user }, body);
   });

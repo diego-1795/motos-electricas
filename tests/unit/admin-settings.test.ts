@@ -93,7 +93,7 @@ describe('settings (ADR-041)', () => {
     const invalid = await fails(patchSettings({ store, user: admin }, { sha: r.sha, messages: { general: 'Hola 👋' } }));
     expect(invalid.code).toBe('validation');
     expect(invalid.status).toBe(422);
-    expect(invalid.details).toEqual(['Asesoría general: quita «👋», en WhatsApp Web los emojis y algunos símbolos se ven como «�»']);
+    expect(invalid.details).toEqual(['Asesoría general: quita «👋» porque algunos clientes no lo verían bien']);
     const writes = store.writes.length;
     const same = await patchSettings({ store, user: admin }, { sha: r.sha, messages: { general: r.data.messages.general } });
     expect(same.commit).toBeNull();
@@ -194,7 +194,7 @@ describe('settings (ADR-041)', () => {
     const v = await fails(getSettings({ store: invalid, user: admin }));
     expect(v.status).toBe(502);
     expect(v.message).toBe(BROKEN);
-    expect(v.details).toEqual(['Número de WhatsApp: 51 seguido de un móvil de 9 cifras que empieza por 9, sin espacios ni "+"']);
+    expect(v.details).toEqual(['Número de WhatsApp: 51 seguido de un celular de 9 cifras que empieza por 9, sin espacios ni "+"']);
   });
 
   it('sin el fichero → 404', async () => {

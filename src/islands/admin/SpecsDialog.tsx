@@ -23,6 +23,7 @@ import {
   type SpecsForm,
   type SpecsOverride,
 } from '../../domain/specsEdit';
+import { licenseErrors } from '../../domain/catalogRules';
 import { findMentions, productWithSpecs, reviewedSpecsBody, specsReviewDoc, valueChanges, type Mention, type SpecsBody } from '../../domain/textAlign';
 import { AdminApiError } from '../../services/admin/AdminApiClient';
 import { STALE_EDITOR_MESSAGE, useAdmin } from './context';
@@ -155,7 +156,7 @@ function BatteryFields({ value, onChange, prefix }: { value: BatteryForm; onChan
       <Field label="Voltaje (V)" value={value.voltage} onInput={(x) => set('voltage', x)} required testId={`${prefix}battery.voltage`} />
       <Field label="Capacidad (Ah)" value={value.capacityAh} onInput={(x) => set('capacityAh', x)} required testId={`${prefix}battery.capacityAh`} />
       <p class="hint adm-form__full" data-spec-kwh={prefix}>
-        Capacidad en kWh: <strong>{kwh === null ? '—' : kwh}</strong> (se calcula sola: voltaje × Ah ÷ 1000)
+        Capacidad: <strong>{kwh === null ? '—' : `${kwh} kWh`}</strong> (se calcula sola)
       </p>
       <label class="field" for={chemId}>
         <span class="label">Tipo de batería *</span>
@@ -203,7 +204,8 @@ function ProductSpecs({ product, onClose }: { product: Product; onClose: () => v
   const submit = (e: Event) => {
     e.preventDefault();
     const base = specsFromForm(form, product.specs);
-    const errs: string[] = base.ok ? [] : base.errors;
+    // La regla de la licencia, antes de enviar y con la misma función que el servidor (ADR-043)
+    const errs: string[] = base.ok ? licenseErrors(base.value) : base.errors;
     const variantSpecs: Record<string, SpecsOverride | null> = {};
     for (const v of product.variants) {
       const r = overrideFromForm(overrides[v.id]!, v.name, v.specsOverride);

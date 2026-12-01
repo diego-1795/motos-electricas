@@ -76,6 +76,9 @@ export const configError = (message: string) => new TechnicalError('config', `Co
  */
 export const badVersion = (detail: string) => new TechnicalError('bad_request', detail, 'Faltan datos para guardar: recarga la página e inténtalo de nuevo');
 
+/** Error no controlado (ADR-043): en llano; el detalle va al log */
+export const INTERNAL_ERROR = 'Algo falló en el panel; inténtalo de nuevo y, si sigue, avisa al administrador';
+
 export const NO_STORE: Record<string, string> = { 'Cache-Control': 'no-store' };
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -101,7 +104,7 @@ export function errorResponse(e: unknown): Response {
   if (e instanceof HttpError) return json(e.toBody(), e.status);
   const message = e instanceof Error ? e.message : String(e);
   console.error('[admin] error no controlado:', message);
-  return json({ code: 'upstream', error: 'Error interno del panel' } satisfies AdminError, 500);
+  return json({ code: 'upstream', error: INTERNAL_ERROR } satisfies AdminError, 500);
 }
 
 /** Ejecuta un handler y serializa su resultado (o su error) como JSON. */

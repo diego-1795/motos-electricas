@@ -145,7 +145,7 @@ describe('blog', () => {
   it('artículo guardado que el panel no entiende → 502 con su dirección pública; el log lleva fichero y motivo', async () => {
     store.files.set(blogPath('yaml'), { path: blogPath('yaml'), sha: 'sha-y', content: '---\ntitle: |\n  multi\n---\ncuerpo' });
     const yaml = await respuesta(getPost(asEditor(), 'yaml'));
-    expect(yaml).toEqual({ status: 502, body: { code: 'upstream', error: 'El artículo /blog/yaml tiene un formato que el panel no entiende; avisa al administrador' } });
+    expect(yaml).toEqual({ status: 502, body: { code: 'upstream', error: 'El artículo /blog/yaml tiene un problema y el panel no puede abrirlo; avisa al administrador' } });
     expect(logged()).toContain(blogPath('yaml'));
     expect(logged()).toMatch(/frontmatter/);
     expect((await respuesta(listPosts(asEditor()))).status).toBe(502);
@@ -156,7 +156,7 @@ describe('blog', () => {
     const r = await respuesta(getPost(asEditor(), 'roto'));
     expect(r.status).toBe(502);
     expect(r.body.code).toBe('upstream');
-    expect(r.body.error).toBe('El artículo /blog/roto guardado no es válido; avisa al administrador');
+    expect(r.body.error).toBe('El artículo /blog/roto tiene un problema y el panel no puede abrirlo; avisa al administrador');
     expect(Array.isArray(r.body.details) && r.body.details.length).toBeTruthy();
     expect(logged()).toContain(blogPath('roto'));
   });

@@ -1,10 +1,11 @@
 import type { BlogEntry, BlogFrontmatter, BlogList, BlogSummary, BlogWriteResult, DeleteResult } from '../../../../src/domain/admin';
 import { canPerform, commitMessage } from '../../../../src/domain/adminPolicy';
 import { FrontmatterError, parseFrontmatter, serializeFrontmatter } from '../../../../src/domain/frontmatter';
-import { parsePost } from '../../../../src/content/schemas';
+import { blogSchema, parsePost } from '../../../../src/content/schemas';
+import { plainBlogErrors } from '../../../../src/domain/blogRules';
 import type { ContentStore, ListedFile } from './github';
 import type { HandlerContext } from './handlers';
-import { DIRS } from './handlers';
+import { DIRS, plainDetails } from './handlers';
 import { badRequest, badVersion, conflict, forbidden, isPlainObject, notFound, upstream, validation, type HttpError } from './http';
 
 /**
@@ -35,7 +36,7 @@ export function serializePost(frontmatter: BlogFrontmatter, body: string): strin
 const slugOf = (f: ListedFile): string => f.name.replace(/\.md$/, '');
 
 function requireBlog(ctx: Pick<HandlerContext, 'user'>): void {
-  if (!canPerform(ctx.user.role, 'blog')) throw forbidden('No tienes permiso para gestionar el blog');
+  if (!canPerform(ctx.user.role, 'blog')) throw forbidden('No tienes permiso para el blog');
 }
 
 const sameImage = (a: BlogFrontmatter['image'], b: BlogFrontmatter['image']): boolean =>
@@ -51,6 +52,9 @@ function postNotFound(slug: string): HttpError {
  * Lee y valida un artículo del repositorio; un fichero que no pasa el esquema del build es un 502 (se corrige
  * por git). La tienda ve la dirección pública del artículo y el aviso en llano; la ruta y el motivo van al log.
  */
+/** Artículo guardado que el panel no puede abrir (ADR-043): su dirección pública dice cuál es, en una sola frase */
+const postBroken = (slug: string): string => `El artículo /blog/${slug} tiene un problema y el panel no puede abrirlo; avisa al administrador`;
+
 async function readPost(store: ContentStore, slug: string): Promise<BlogEntry> {
   const path = blogPath(slug);
   const file = await store.read(path);
@@ -60,12 +64,12 @@ async function readPost(store: ContentStore, slug: string): Promise<BlogEntry> {
     parsed = parseFrontmatter(file.content);
   } catch (e) {
     console.error(`[admin] ${path} tiene un frontmatter que el panel no entiende (corrígelo por git):`, e instanceof FrontmatterError ? e.message : 'formato no admitido');
-    throw upstream(`El artículo /blog/${slug} tiene un formato que el panel no entiende; avisa al administrador`);
+    throw upstream(postBroken(slug));
   }
   const r = parsePost(slug, parsed.data, parsed.body);
   if (!r.ok) {
     console.error(`[admin] ${path} no pasa la validación del build (corrígelo por git):`, r.errors.join('; '));
-    throw upstream(`El artículo /blog/${slug} guardado no es válido; avisa al administrador`, r.errors);
+    throw upstream(postBroken(slug), r.errors);
   }
   return { slug, frontmatter: r.value.frontmatter, body: r.value.body, sha: file.sha, path };
 }
@@ -110,7 +114,8 @@ function optionalReason(body: Record<string, unknown>): string | undefined {
   return body.reason;
 }
 
-const staleSha = (slug: string) => conflict(`El artículo ${slug} cambió desde que lo abriste: recarga e inténtalo de nuevo`);
+/** 409 de un artículo (ADR-043): sin su dirección; el editor del panel lo cambia por su propio aviso */
+const staleSha = (_slug: string) => conflict('Otra persona cambió este artículo mientras tanto: recarga la página e inténtalo de nuevo');
 
 export async function putPost(ctx: HandlerContext, slug: string, body: unknown): Promise<BlogWriteResult> {
   requireBlog(ctx);
@@ -127,7 +132,14 @@ export async function putPost(ctx: HandlerContext, slug: string, body: unknown):
   const creating = sha === undefined;
 
   const parsed = parsePost(slug, body.frontmatter, body.body, { productSlugs: products.filter((f) => f.name.endsWith('.json')).map((f) => f.name.replace(/\.json$/, '')) });
-  if (!parsed.ok) throw validation(`El artículo ${slug} no es válido`, parsed.errors);
+  if (!parsed.ok) {
+    // ADR-043: el editor ve los motivos de blogRules en llano, el HTML no aceptado en un solo aviso y, si falla el esquema, DATA_PLAIN
+    const editor = (): string[] => {
+      if (!blogSchema.strict().safeParse(body.frontmatter).success) return plainDetails(parsed.errors, () => []);
+      return plainBlogErrors(parsed.errors, body.body as string);
+    };
+    throw validation('No se pudo guardar el artículo', ctx.user.role === 'admin' ? parsed.errors : editor());
+  }
 
   if (creating && existing) throw conflict(`Ya existe un artículo con la dirección /blog/${slug}: elige otra`);
   if (!creating && !existing) throw postNotFound(slug);

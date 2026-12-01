@@ -37,7 +37,7 @@ async function listOrEmpty(store: ContentStore, dir: string): Promise<ListedFile
 }
 
 export async function uploadFile(ctx: HandlerContext, body: unknown): Promise<UploadResult> {
-  if (!canPerform(ctx.user.role, 'upload')) throw forbidden('Solo el administrador puede subir ficheros');
+  if (!canPerform(ctx.user.role, 'upload')) throw forbidden('Solo el administrador puede subir archivos');
   if (!isPlainObject(body)) throw badRequest('El cuerpo debe ser un objeto');
   const target = uploadTarget(body.path);
   if (!target) throw validation('Ruta de destino no permitida', ['path debe ser public/docs/<nombre>.pdf (minúsculas, números y guiones)']);

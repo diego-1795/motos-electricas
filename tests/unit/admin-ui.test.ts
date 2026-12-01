@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { formatMoney, parseSoles, pen } from '../../src/domain/money';
-import { AdminApiClient, AdminApiError, SESSION_EXPIRED_MESSAGE } from '../../src/services/admin/AdminApiClient';
+import { AdminApiClient, AdminApiError, NO_CONNECTION_MESSAGE, NO_RESPONSE_MESSAGE, SESSION_EXPIRED_MESSAGE } from '../../src/services/admin/AdminApiClient';
 import { centsToInput, safeHttpUrl } from '../../src/islands/admin/context';
 import { LOCAL_USER_HEADER } from '../../src/domain/admin';
 
@@ -178,7 +178,7 @@ describe('AdminApiClient', () => {
     const { api: api2 } = client(() => new Response('["no", "es", "objeto"]', { status: 500 }));
     const err2 = await fails(api2.catalog());
     expect(err2.code).toBe('config');
-    expect(err2.message).toBe('Error 500 del servidor');
+    expect(err2.message).toBe(NO_RESPONSE_MESSAGE);
 
     const { api: api3 } = client(() => new Response('<html>error</html>', { status: 503 }));
     const err3 = await fails(api3.deploy());
@@ -186,12 +186,12 @@ describe('AdminApiClient', () => {
     expect(err3.status).toBe(503);
   });
 
-  it('un 401 sin cuerpo tiene mensaje propio', async () => {
+  it('un 401 sin cuerpo se trata como sesión caducada (ADR-043)', async () => {
     const { api } = client(() => new Response('', { status: 401 }));
     const err = await fails(api.me());
     expect(err.status).toBe(401);
     expect(err.code).toBe('unauthorized');
-    expect(err.message).toBe('Sin sesión: inicia sesión');
+    expect(err.message).toBe(SESSION_EXPIRED_MESSAGE);
   });
 
   it('una redirección (un perímetro externo mandando a su login) se trata como sesión caducada (401)', async () => {
@@ -210,7 +210,7 @@ describe('AdminApiClient', () => {
     const { api } = client(() => new Response('<!doctype html><title>Login</title>', { status: 200, headers: { 'content-type': 'text/html' } }));
     const err = await fails(api.me());
     expect(err.code).toBe('upstream');
-    expect(err.message).toMatch(/no es JSON/);
+    expect(err.message).toBe(NO_RESPONSE_MESSAGE);
   });
 
   it('un fallo de red se convierte en upstream con estado 0', async () => {
@@ -220,6 +220,9 @@ describe('AdminApiClient', () => {
     const err = await fails(api.me());
     expect(err.status).toBe(0);
     expect(err.code).toBe('upstream');
-    expect(err.message).toContain('Failed to fetch');
+    // En llano (ADR-043): el mensaje del navegador va a la consola, no a la pantalla
+    expect(err.message).toBe(NO_CONNECTION_MESSAGE);
+    expect(err.message).toBe('No hay conexión. Revisa tu internet y vuelve a intentarlo.');
+    expect(err.message).not.toMatch(/Failed to fetch|servidor/);
   });
 });

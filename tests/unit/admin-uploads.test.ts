@@ -73,7 +73,7 @@ describe('sniffKind / uploadErrors (cabecera y tamaño)', () => {
     const p = uploadTarget('public/docs/x.pdf')!;
     expect(uploadErrors(p, pdf())).toEqual([]);
     expect(uploadErrors(p, webp())[0]).toMatch(/no es un PDF/);
-    expect(uploadErrors(p, new Uint8Array(0))).toEqual([expect.stringMatching(/PDF/), 'el fichero está vacío']);
+    expect(uploadErrors(p, new Uint8Array(0))).toEqual([expect.stringMatching(/PDF/), 'El archivo está vacío']);
     expect(uploadErrors(p, pdf(MAX_UPLOAD_BYTES.pdf))).toEqual([]);
     expect(uploadErrors(p, pdf(MAX_UPLOAD_BYTES.pdf + 1))).toEqual([expect.stringMatching(/pesa 10\.0 MB y el máximo es 10 MB/)]);
   });
